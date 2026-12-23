@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070e" />
+    <meta
+      name="description"
+      content="L'Arbre Astral (Holiday 2026) — Interactive 3D haute-couture Christmas tree with a Fabergé Clockwork Bloom twist, sculpted in Sculta & Three.js with a live Web Audio celesta music box."
+    />
+    <title>L'Arbre Astral — Holiday 2026</title>
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href="https://l-arbre-astral.vercel.app/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Maison Astrale" />
+    <meta property="og:title" content="L'Arbre Astral — Holiday 2026" />
+    <meta
+      property="og:description"
+      content="An interactive 3D haute-couture Christmas tree that unfolds into a gleaming Fabergé horological clockwork heart, paired with a pure Web Audio celesta waltz and celestial wish comets."
+    />
+    <meta property="og:url" content="https://l-arbre-astral.vercel.app/" />
+    <meta property="og:image" content="https://l-arbre-astral.vercel.app/og-preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="L'Arbre Astral — Sculpted luxury 3D emerald Christmas tree with jewel ornaments, golden ribbons, and glowing astrolabe salon floor"
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="L'Arbre Astral — Holiday 2026" />
+    <meta
+      name="twitter:description"
+      content="Interactive 3D haute-couture Christmas tree with a Fabergé Clockwork Bloom twist, 4 luxury jewel palettes, wish comets, and live Web Audio celesta chimes."
+    />
+    <meta name="twitter:image" content="https://l-arbre-astral.vercel.app/og-preview.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="L'Arbre Astral — Interactive 3D holiday Christmas tree experience"
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: #05070e;
+        color: #f4efe6;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      #canvas-container {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: #05070e;
+      }
+
+      #hud-root {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 10;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="canvas-container"></div>
+    <div id="hud-root"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

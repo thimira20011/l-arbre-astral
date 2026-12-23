@@ -1,0 +1,256 @@
+# L'Arbre Astral (Holiday 2026) — Module 3: Internal Fabergé Clockwork Core & Astrolabe
+# Nested strictly inside closed tree_tiers envelope (z = 0.55m .. 4.35m) with generous radial clearance.
+#
+# EXACT HOROLOGY GEAR SPECIFICATIONS (all involute spur gears, `pivot("center")`):
+#   Lower Meshing Pair (z = 0.980m, m = 0.022m, h = 0.055m):
+#     - `gear_lower_main`:   z1 = 28 teeth, pitch r = 0.308m, tip r = 0.330m, center = (0.000, 0.000, 0.980)
+#     - `gear_lower_pinion`: z2 = 14 teeth, pitch r = 0.154m, tip r = 0.176m, center = (0.462, 0.000, 0.980)
+#     - Center distance: cd = 0.022 * (28 + 14) / 2 = 0.462m (exact); ratio = -28/14 = -2.0x
+#
+#   Mid Meshing Pair (z = 1.460m, m = 0.019m, h = 0.048m):
+#     - `gear_mid_main`:     z3 = 24 teeth, pitch r = 0.228m, tip r = 0.247m, center = (0.000, 0.000, 1.460)
+#     - `gear_mid_pinion`:   z4 = 16 teeth, pitch r = 0.152m, tip r = 0.171m, center = (-0.380, 0.000, 1.460)
+#     - Center distance: cd = 0.019 * (24 + 16) / 2 = 0.380m (exact); ratio = -24/16 = -1.5x
+#
+#   Upper Crown Gear (z = 2.980m, m = 0.016m, h = 0.042m):
+#     - `gear_upper_crown`:  z5 = 26 teeth, pitch r = 0.208m, tip r = 0.224m, center = (0.000, 0.000, 2.980)
+#
+#   Celestial Heart Assembly (centered at (0.000, 0.000, 2.150), all `pivot("center")`):
+#     - `astrolabe_outer`:   R = 0.350m brass gimbal ring + 12 compass jewel studs, tilted 22 deg
+#     - `astrolabe_inner`:   R = 0.272m counter-tilted brass gimbal ring + 8 jewel studs
+#     - `crystal_heart`:     Sculpted 8-fold prismatic diamond core (r = 0.150m, h = 0.380m)
+
+def ring_pts(n, r, z=0) = [(r * cos(2 * pi * i / n), r * sin(2 * pi * i / n), z) for i in range(n)]
+
+# Fluted column ring for the central gold spindle
+def fluted_col(r_out, depth, n=12, pts=3) = [
+  ((r_out - depth * (0.5 - 0.5 * cos(n * 2 * pi * i / (n * pts)))) * cos(2 * pi * i / (n * pts)),
+   (r_out - depth * (0.5 - 0.5 * cos(n * 2 * pi * i / (n * pts)))) * sin(2 * pi * i / (n * pts)))
+  for i in range(n * pts)
+]
+
+# 1. Central Fluted Brass Spindle with Horology Bearing Bridges & Astrolabe Meridian Cradle (z = 0.55m .. 4.35m)
+# Lower shaft runs z = 0.55 .. 1.725m; opens into a circular meridian bezel (R = 0.428m) around the astrolabe;
+# upper shaft resumes z = 2.575 .. 4.350m — one continuous watertight precision frame!
+_sp_base = revolve([
+  (0.000, 0.550),
+  (0.115, 0.550),
+  (0.115, 0.578),
+  (0.092, 0.596),
+  (0.072, 0.620),
+  (0.056, 0.650),
+  (0.036, 0.670),
+  (0.036, 0.915),
+  (0.068, 0.925),
+  (0.068, 0.946),
+  (0.036, 0.950),
+  (0.036, 1.012),
+  (0.064, 1.016),
+  (0.064, 1.036),
+  (0.036, 1.046),
+  (0.036, 1.400),
+  (0.064, 1.410),
+  (0.064, 1.430),
+  (0.036, 1.434),
+  (0.036, 1.488),
+  (0.060, 1.492),
+  (0.060, 1.512),
+  (0.038, 1.525),
+  (0.038, 1.685),
+  (0.066, 1.705),
+  (0.054, 1.735),
+  (0.000, 1.735)
+], segs=32)
+
+# Fluted lower decorative sleeve between base and lower gear
+_sp_flute_low = loft([
+  (0.675, fluted_col(0.044, 0.005)),
+  (0.912, fluted_col(0.044, 0.005))
+])
+# Fluted mid decorative sleeve between lower gear and mid gear
+_sp_flute_mid = loft([
+  (1.050, fluted_col(0.042, 0.005)),
+  (1.396, fluted_col(0.042, 0.005))
+])
+
+# Astrolabe meridian cradle ring (R = 0.428m in XZ plane centered at z = 2.150m; inner clear R = 0.411m > astrolabe_outer)
+_cradle_ring = torus(0.428, 0.017, segs=56, rings=14)
+  | rot(90, 0, 0)
+  | move(0, 0, 2.150)
+
+# Upper shaft from top of cradle (z = 2.565m) to crown socket (z = 4.350m)
+_sp_upper = revolve([
+  (0.000, 2.565),
+  (0.054, 2.565),
+  (0.066, 2.592),
+  (0.036, 2.615),
+  (0.034, 2.922),
+  (0.058, 2.932),
+  (0.058, 2.952),
+  (0.031, 2.956),
+  (0.031, 3.006),
+  (0.054, 3.010),
+  (0.054, 3.028),
+  (0.032, 3.042),
+  (0.030, 3.435),
+  (0.056, 3.455),
+  (0.092, 3.474),
+  (0.092, 3.490),
+  (0.052, 3.512),
+  (0.026, 3.535),
+  (0.024, 3.900),
+  (0.046, 3.920),
+  (0.068, 3.938),
+  (0.068, 3.952),
+  (0.042, 3.972),
+  (0.024, 3.995),
+  (0.022, 4.350),
+  (0.000, 4.350)
+], segs=32)
+
+# Fluted upper decorative sleeves
+_sp_flute_up1 = loft([
+  (2.620, fluted_col(0.040, 0.004)),
+  (2.918, fluted_col(0.040, 0.004))
+])
+_sp_flute_up2 = loft([
+  (3.046, fluted_col(0.036, 0.004)),
+  (3.445, fluted_col(0.036, 0.004))
+])
+
+# Precision horology bridge arms supporting the lower pinion (+X, z=0.980) and mid pinion (-X, z=1.460)
+# Bridge sits cleanly underneath each pinion with 3mm clearance, with an axle pin rising through its bore!
+_bridge_lower = box(0.490, 0.042, 0.018, at=(0.240, 0, 0.935))
+  | add(cyl(0.032, 0.024, segs=24, at=(0.462, 0, 0.935)))
+  | add(cyl(0.018, 0.095, segs=24, at=(0.462, 0, 0.982)))
+
+_bridge_mid = box(0.410, 0.038, 0.018, at=(-0.200, 0, 1.420))
+  | add(cyl(0.028, 0.022, segs=24, at=(-0.380, 0, 1.420)))
+  | add(cyl(0.016, 0.088, segs=24, at=(-0.380, 0, 1.462)))
+
+spindle = _sp_base
+  | add(_sp_flute_low)
+  | add(_sp_flute_mid)
+  | add(_cradle_ring)
+  | add(_sp_upper)
+  | add(_sp_flute_up1)
+  | add(_sp_flute_up2)
+  | add(_bridge_lower)
+  | add(_bridge_mid)
+  | mat("antique_gold", color=(0.86, 0.70, 0.32), metallic=0.93, roughness=0.20)
+  | smooth(35)
+  | pivot("base")
+
+# 2. Lower Meshing Spur Gear Pair (z = 0.980m, m = 0.022m, h = 0.055m)
+m_low = 0.022
+z_low_main = 28
+z_low_pin = 14
+cd_low = m_low * (z_low_main + z_low_pin) / 2
+h_low = 0.055
+z_low_center = 0.980
+
+_spoke_low = cyl(0.062, h_low + 0.04, segs=24)
+gear_lower_main = gear(z_low_main, m=m_low, h=h_low, bore=0.042, z0=z_low_center - h_low / 2)
+  | cut(_spoke_low, at=ring_pts(6, 0.172, z_low_center))
+  | mat("polished_brass", color=(0.90, 0.74, 0.34), metallic=0.94, roughness=0.18)
+  | smooth(25)
+  | pivot("center")
+
+_spoke_low_pin = cyl(0.022, h_low + 0.04, segs=18)
+gear_lower_pinion = gear(z_low_pin, m=m_low, h=h_low, bore=0.024, z0=z_low_center - h_low / 2)
+  | cut(_spoke_low_pin, at=ring_pts(5, 0.084, z_low_center))
+  | rot(0, 0, 180 / z_low_pin)
+  | move(cd_low, 0, 0)
+  | mat("rose_brass", color=(0.86, 0.62, 0.38), metallic=0.92, roughness=0.20)
+  | smooth(25)
+  | pivot("center")
+
+# 3. Mid Meshing Spur Gear Pair (z = 1.460m, m = 0.019m, h = 0.048m)
+m_mid = 0.019
+z_mid_main = 24
+z_mid_pin = 16
+cd_mid = m_mid * (z_mid_main + z_mid_pin) / 2
+h_mid = 0.048
+z_mid_center = 1.460
+
+_spoke_mid = cyl(0.044, h_mid + 0.04, segs=24)
+gear_mid_main = gear(z_mid_main, m=m_mid, h=h_mid, bore=0.042, z0=z_mid_center - h_mid / 2)
+  | cut(_spoke_mid, at=ring_pts(6, 0.128, z_mid_center))
+  | mat("polished_brass", color=(0.90, 0.74, 0.34), metallic=0.94, roughness=0.18)
+  | smooth(25)
+  | pivot("center")
+
+_spoke_mid_pin = cyl(0.022, h_mid + 0.04, segs=18)
+gear_mid_pinion = gear(z_mid_pin, m=m_mid, h=h_mid, bore=0.022, z0=z_mid_center - h_mid / 2)
+  | cut(_spoke_mid_pin, at=ring_pts(5, 0.082, z_mid_center))
+  | rot(0, 0, 180 / z_mid_pin)
+  | move(-cd_mid, 0, 0)
+  | mat("rose_brass", color=(0.86, 0.62, 0.38), metallic=0.92, roughness=0.20)
+  | smooth(25)
+  | pivot("center")
+
+# 4. Upper Crown Spur Gear (z = 2.980m, m = 0.016m, h = 0.042m)
+m_up = 0.016
+z_up = 26
+h_up = 0.042
+z_up_center = 2.980
+
+_spoke_up = cyl(0.040, h_up + 0.04, segs=20)
+_crown_rim = revolve([
+  (0.165, z_up_center + h_up / 2 - 0.004),
+  (0.186, z_up_center + h_up / 2 - 0.004),
+  (0.182, z_up_center + h_up / 2 + 0.018),
+  (0.168, z_up_center + h_up / 2 + 0.018),
+  (0.165, z_up_center + h_up / 2 - 0.004)
+], segs=48)
+
+gear_upper_crown = gear(z_up, m=m_up, h=h_up, bore=0.036, z0=z_up_center - h_up / 2)
+  | cut(_spoke_up, at=ring_pts(6, 0.114, z_up_center))
+  | add(_crown_rim)
+  | mat("champagne_gold", color=(0.94, 0.80, 0.42), metallic=0.95, roughness=0.16)
+  | smooth(25)
+  | pivot("center")
+
+# 5. Concentric Astrolabe Gimbal Rings (centered at (0, 0, 2.150), `pivot("center")`)
+# Outer gimbal ring: R = 0.348m, 12 compass jewel studs around rim
+_stud_o = icosphere(0.017, subdiv=1)
+_ast_o_ring = torus(0.348, 0.013, segs=64, rings=16)
+_ast_o_studs = [_stud_o | move(0.358 * cos(2 * pi * i / 12), 0.358 * sin(2 * pi * i / 12), 0) for i in range(12)]
+astrolabe_outer = _ast_o_ring
+  | add(_ast_o_studs)
+  | rot(24, 14, 0)
+  | move(0, 0, 2.150)
+  | mat("champagne_gold", color=(0.94, 0.80, 0.42), metallic=0.95, roughness=0.14)
+  | smooth(32)
+  | pivot("center")
+
+# Inner gimbal ring: R = 0.268m, counter-tilted, 8 cardinal star studs
+_stud_i = icosphere(0.014, subdiv=1)
+_ast_i_ring = torus(0.268, 0.011, segs=56, rings=14)
+_ast_i_studs = [_stud_i | move(0.277 * cos(2 * pi * i / 8), 0.277 * sin(2 * pi * i / 8), 0) for i in range(8)]
+astrolabe_inner = _ast_i_ring
+  | add(_ast_i_studs)
+  | rot(-32, 38, 12)
+  | move(0, 0, 2.150)
+  | mat("rose_brass", color=(0.92, 0.72, 0.48), metallic=0.94, roughness=0.16)
+  | smooth(32)
+  | pivot("center")
+
+# 6. Sculpted Faceted Prismatic Diamond Crystal Heart (centered at (0, 0, 2.150), `pivot("center")`)
+# Crisp 8-fold staggered brilliant-cut crystal bipyramid with flat shading for jewel fire
+def poly_ring(r, n, phase=0.0) = [
+  (r * cos(2 * pi * i / n + phase), r * sin(2 * pi * i / n + phase))
+  for i in range(n)
+]
+
+crystal_heart = loft([
+  (1.960, poly_ring(0.008, 8, 0.000)),
+  (2.035, poly_ring(0.088, 8, pi / 8)),
+  (2.125, poly_ring(0.152, 8, 0.000)),
+  (2.175, poly_ring(0.152, 8, 0.000)),
+  (2.265, poly_ring(0.088, 8, pi / 8)),
+  (2.340, poly_ring(0.008, 8, 0.000))
+])
+  | mat("prismatic_crystal", color=(0.78, 0.94, 1.00), metallic=0.06, roughness=0.06, transmission=0.82, emissive=(0.14, 0.34, 0.48))
+  | flat()
+  | pivot("center")

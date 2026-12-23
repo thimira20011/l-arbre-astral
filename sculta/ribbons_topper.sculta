@@ -1,0 +1,147 @@
+# L'Arbre Astral (Holiday 2026) — Module 5: Sweeping Helical Ribbons & Celestial Starburst Crown
+# - `ribbon_a`, `ribbon_b`: Twin sweeping champagne-gold satin couture ribbons spiraling z = 0.72m .. 4.15m
+#   strictly outside the closed tree_tiers bough envelope (guaranteed >= 6.5cm radial clearance)
+# - `star_topper`: Iconic multi-layered beveled 8-point celestial starburst crown (z = 4.35m .. 5.15m)
+#   with secondary sunburst rays, inner golden astrolabe halo ring, and central faceted diamond jewel.
+
+# Sculpted plump beveled couture satin ribbon cross-section (width 0.090m, thickness 0.056m -> plush & zero thin-wall)
+_rib_prof = [
+  (-0.045,  0.000),
+  (-0.032,  0.022),
+  ( 0.000,  0.028),
+  ( 0.032,  0.022),
+  ( 0.045,  0.000),
+  ( 0.032, -0.022),
+  ( 0.000, -0.028),
+  (-0.032, -0.022)
+]
+
+# Smooth double-helix couture drape path (2.5 graceful turns from z=0.76m to z=4.16m)
+# Outer envelope clearance: stays strictly outside every tier's scalloped bough tips (zero clipping!),
+# then gracefully curves inward near the crown neck (z=3.7..4.16m) with clean clearance outside tier_7!
+n_ctrl = 48
+z_start = 0.76
+z_end = 4.16
+turns = 2.48
+
+def rib_r(u) = (
+  (1.79 - 0.400 * ((z_start + (z_end - z_start) * u) - 0.52))
+  - 0.105 * (u * u * u * u * u)
+  + 0.022 * sin(6 * pi * u)
+)
+
+def helix_ctrl(phase_offset) = [
+  (
+    rib_r(i / n_ctrl) * cos(2 * pi * turns * i / n_ctrl + phase_offset),
+    rib_r(i / n_ctrl) * sin(2 * pi * turns * i / n_ctrl + phase_offset),
+    z_start + (z_end - z_start) * i / n_ctrl + 0.026 * sin(8 * pi * i / n_ctrl)
+  )
+  for i in range(n_ctrl + 1)
+]
+
+_path_a = nurbs(helix_ctrl(0.0), degree=3, segs=128)
+_path_b = nurbs(helix_ctrl(pi),  degree=3, segs=128)
+
+ribbon_a = sweep(_rib_prof, _path_a, scale_end=0.62, twist=180.0)
+  | mat("champagne_ribbon", color=(0.94, 0.79, 0.42), metallic=0.88, roughness=0.22)
+  | smooth(42)
+  | pivot("origin")
+
+ribbon_b = sweep(_rib_prof, _path_b, scale_end=0.62, twist=180.0)
+  | mat("rose_champagne_ribbon", color=(0.92, 0.72, 0.46), metallic=0.86, roughness=0.24)
+  | smooth(42)
+  | pivot("origin")
+
+# ==============================================================================
+# `star_topper`: Iconic Multi-Layered Beveled 8-Point Celestial Starburst Crown
+# Sits atop tier_7 at z = 4.35m, rising to z = 5.15m with `pivot("base")`
+# ==============================================================================
+z_star_c = 4.78
+
+# 1. Fluted golden chalice pedestal socket (z = 4.35m .. 4.54m)
+_topper_chalice = revolve([
+  (0.000, 4.350),
+  (0.068, 4.350),
+  (0.072, 4.364),
+  (0.056, 4.384),
+  (0.036, 4.412),
+  (0.030, 4.448),
+  (0.044, 4.476),
+  (0.034, 4.510),
+  (0.024, 4.545),
+  (0.000, 4.545)
+], segs=32)
+
+# 2. Primary 8-point asymmetric celestial starburst (tall north ray reaches z = 5.15m!)
+# Alternating cardinal (0, 90, 180, 270 deg) and diagonal (45, 135, 225, 315 deg) rays
+# Built in XY plane with crisp 3D pyramidal facet depth, then rotated upright into XZ plane
+_prim_pairs = [
+  (0, 0.320), (1, 0.082), (2, 0.235), (3, 0.082),
+  (4, 0.370), (5, 0.082), (6, 0.235), (7, 0.082),
+  (8, 0.320), (9, 0.082), (10, 0.235), (11, 0.082),
+  (12, 0.295), (13, 0.082), (14, 0.235), (15, 0.082)
+]
+_star_prim_outer = [
+  (r * cos(2 * pi * k / 16), r * sin(2 * pi * k / 16))
+  for (k, r) in _prim_pairs
+]
+_star_prim_mid = [
+  (r * 0.22 * cos(2 * pi * k / 16), r * 0.22 * sin(2 * pi * k / 16))
+  for (k, r) in _prim_pairs
+]
+
+_star_primary = loft([
+  (-0.066, _star_prim_mid),
+  (-0.010, _star_prim_outer),
+  ( 0.010, _star_prim_outer),
+  ( 0.066, _star_prim_mid)
+])
+  | rot(90, 0, 0)
+  | move(0, 0, z_star_c)
+
+# 3. Secondary offset 8-point sunburst halo rays (rotated 22.5 deg for opulent multi-layer glint)
+_star_sec_outer = [
+  ((0.072 + 0.133 * (1 - (i % 2))) * cos(2 * pi * i / 16 + pi / 8),
+   (0.072 + 0.133 * (1 - (i % 2))) * sin(2 * pi * i / 16 + pi / 8))
+  for i in range(16)
+]
+_star_sec_mid = [
+  ((0.022 + 0.020 * (1 - (i % 2))) * cos(2 * pi * i / 16 + pi / 8),
+   (0.022 + 0.020 * (1 - (i % 2))) * sin(2 * pi * i / 16 + pi / 8))
+  for i in range(16)
+]
+
+_star_secondary = loft([
+  (-0.038, _star_sec_mid),
+  (-0.007, _star_sec_outer),
+  ( 0.007, _star_sec_outer),
+  ( 0.038, _star_sec_mid)
+])
+  | rot(90, 0, 0)
+  | move(0, 0, z_star_c)
+
+# 4. Inner golden celestial halo ring weaving through the 8 rays
+_star_halo = torus(0.188, 0.013, segs=48, rings=14)
+  | rot(90, 0, 0)
+  | move(0, 0, z_star_c)
+
+# 5. Central faceted 8-sided diamond jewel boss gleaming front & back
+def oct_ring(r, ph=0.0) = [(r * cos(2 * pi * i / 8 + ph), r * sin(2 * pi * i / 8 + ph)) for i in range(8)]
+_star_jewel = loft([
+  (-0.080, oct_ring(0.020, 0.0)),
+  (-0.058, oct_ring(0.062, pi / 8)),
+  ( 0.000, oct_ring(0.074, 0.0)),
+  ( 0.058, oct_ring(0.062, pi / 8)),
+  ( 0.080, oct_ring(0.020, 0.0))
+])
+  | rot(90, 0, 0)
+  | move(0, 0, z_star_c)
+
+star_topper = _topper_chalice
+  | add(_star_primary)
+  | add(_star_secondary)
+  | add(_star_halo)
+  | add(_star_jewel)
+  | mat("celestial_crown_gold", color=(1.00, 0.87, 0.44), metallic=0.95, roughness=0.12, emissive=(0.18, 0.13, 0.04))
+  | smooth(26)
+  | pivot("base")

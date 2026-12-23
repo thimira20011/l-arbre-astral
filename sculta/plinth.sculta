@@ -1,0 +1,221 @@
+# L'Arbre Astral (Holiday 2026) — Module 1: Fabergé Music-Box Plinth & Winding Key
+# Units: meters, Z-up (exports glTF 2.0 Y-up: Sculta (X,Y,Z) -> glTF (X,Z,-Y))
+# Overall envelope: base radius 1.45m, top radius 1.15m, height 0.55m (z0=0)
+# Interactive part: `windup_key` protruding cleanly along +X at z=0.285m with pivot at (1.278, 0, 0.285)
+
+# Helper for smooth neoclassical concave fluting around the marble drum
+n_flutes = 36
+pts_flute = 4
+n_ring = n_flutes * pts_flute
+
+def fluted_ring(r_outer, depth) = [
+  ((r_outer - depth * (0.5 - 0.5 * cos(n_flutes * 2 * pi * i / n_ring))) * cos(2 * pi * i / n_ring),
+   (r_outer - depth * (0.5 - 0.5 * cos(n_flutes * 2 * pi * i / n_ring))) * sin(2 * pi * i / n_ring))
+  for i in range(n_ring)
+]
+
+# 1. Stepped luxury obsidian-marble base molding (z = 0.000 .. 0.110m, r_base = 1.450m)
+plinth_base = revolve([
+  (0.000, 0.000),
+  (1.450, 0.000),
+  (1.450, 0.036),
+  (1.436, 0.050),
+  (1.400, 0.056),
+  (1.368, 0.068),
+  (1.348, 0.084),
+  (1.334, 0.098),
+  (1.318, 0.110),
+  (0.000, 0.110)
+], segs=64)
+  | mat("obsidian_marble", color=(0.07, 0.09, 0.14), metallic=0.14, roughness=0.18)
+  | smooth(35)
+  | pivot("base")
+
+# 2. Lower turned Fabergé champagne-brass astragal trim ring (z = 0.110 .. 0.156m)
+plinth_brass_lower = revolve([
+  (1.220, 0.110),
+  (1.326, 0.110),
+  (1.352, 0.120),
+  (1.358, 0.132),
+  (1.346, 0.142),
+  (1.316, 0.148),
+  (1.300, 0.156),
+  (1.220, 0.156),
+  (1.220, 0.110)
+], segs=64)
+  | mat("faberge_brass", color=(0.86, 0.71, 0.34), metallic=0.92, roughness=0.20)
+  | smooth(38)
+  | pivot("base")
+
+# 3. Scalloped vertically-fluted emerald-obsidian marble column drum (z = 0.156 .. 0.414m)
+# Concave vertical flutes taper gracefully at top and bottom into classical flute heads
+plinth_drum = loft([
+  (0.156, fluted_ring(1.258, 0.000)),
+  (0.172, fluted_ring(1.252, 0.016)),
+  (0.194, fluted_ring(1.244, 0.030)),
+  (0.245, fluted_ring(1.232, 0.032)),
+  (0.285, fluted_ring(1.228, 0.032)),
+  (0.325, fluted_ring(1.230, 0.032)),
+  (0.376, fluted_ring(1.236, 0.030)),
+  (0.398, fluted_ring(1.232, 0.016)),
+  (0.414, fluted_ring(1.224, 0.000))
+])
+  | mat("emerald_obsidian", color=(0.08, 0.14, 0.14), metallic=0.16, roughness=0.22)
+  | smooth(32)
+  | pivot("base")
+
+# 4. Upper stepped beveled brass cornice molding (z = 0.414 .. 0.474m)
+plinth_brass_upper = revolve([
+  (1.120, 0.414),
+  (1.232, 0.414),
+  (1.254, 0.422),
+  (1.284, 0.438),
+  (1.290, 0.452),
+  (1.268, 0.464),
+  (1.220, 0.470),
+  (1.196, 0.474),
+  (1.120, 0.474),
+  (1.120, 0.414)
+], segs=64)
+  | mat("faberge_brass", color=(0.88, 0.73, 0.36), metallic=0.92, roughness=0.18)
+  | smooth(38)
+  | pivot("base")
+
+# 5. Upper marble turntable crown deck (z = 0.474 .. 0.526m, top radius ~1.15m)
+plinth_top_deck = revolve([
+  (0.000, 0.474),
+  (1.192, 0.474),
+  (1.178, 0.492),
+  (1.164, 0.510),
+  (1.150, 0.526),
+  (0.950, 0.526),
+  (0.920, 0.516),
+  (0.000, 0.516)
+], segs=64)
+  | mat("obsidian_marble", color=(0.07, 0.09, 0.14), metallic=0.15, roughness=0.16)
+  | smooth(35)
+  | pivot("base")
+
+# 6. Top gleaming beveled brass gallery rim & center medallion ring (z = 0.526 .. 0.550m, outer r = 1.150m)
+plinth_brass_collar = revolve([
+  (1.064, 0.526),
+  (1.150, 0.526),
+  (1.152, 0.538),
+  (1.142, 0.550),
+  (1.076, 0.550),
+  (1.064, 0.538),
+  (1.064, 0.526)
+], segs=64)
+  | mat("champagne_gold", color=(0.92, 0.78, 0.42), metallic=0.94, roughness=0.16)
+  | smooth(35)
+  | pivot("base")
+
+# 7. Ornate brass keyhole escutcheon plate mounted on +X face of drum (x = 1.248 .. 1.286m, z = 0.285m)
+# Scalloped 12-petal rosette boss + turned bearing collar
+def rosette_2d(r0, r1, n=12, pts=4) = [
+  ((r0 + (r1 - r0) * (0.5 + 0.5 * cos(n * 2 * pi * i / (n * pts)))) * cos(2 * pi * i / (n * pts)),
+   (r0 + (r1 - r0) * (0.5 + 0.5 * cos(n * 2 * pi * i / (n * pts)))) * sin(2 * pi * i / (n * pts)))
+  for i in range(n * pts)
+]
+
+_esc_plate = loft([
+  (0.000, rosette_2d(0.072, 0.088, 12, 4)),
+  (0.012, rosette_2d(0.070, 0.085, 12, 4)),
+  (0.022, rosette_2d(0.054, 0.062, 12, 4))
+])
+_esc_collar = revolve([
+  (0.000, 0.018),
+  (0.048, 0.018),
+  (0.052, 0.026),
+  (0.044, 0.036),
+  (0.038, 0.038),
+  (0.000, 0.038)
+], segs=32)
+
+plinth_escutcheon = _esc_plate
+  | add(_esc_collar)
+  | rot(0, 90, 0)
+  | move(1.248, 0, 0.285)
+  | mat("faberge_brass", color=(0.88, 0.73, 0.36), metallic=0.92, roughness=0.18)
+  | smooth(35)
+  | pivot((1.248, 0, 0.285))
+
+# 8. Interactive ornate butterfly-bow Fabergé clockwork winding key
+# Protrudes cleanly along +X from x = 1.290m to x = 1.672m at y = 0, z = 0.285m
+# Pivot placed cleanly on the winding shaft entry (1.290, 0, 0.285) so Three.js rotates `rotation.x` cleanly!
+_key_shaft = revolve([
+  (0.000, 0.000),
+  (0.026, 0.000),
+  (0.026, 0.032),
+  (0.038, 0.042),
+  (0.038, 0.054),
+  (0.024, 0.064),
+  (0.022, 0.145),
+  (0.034, 0.160),
+  (0.040, 0.178),
+  (0.032, 0.196),
+  (0.024, 0.215),
+  (0.030, 0.232),
+  (0.022, 0.252),
+  (0.016, 0.288),
+  (0.026, 0.312),
+  (0.022, 0.340),
+  (0.012, 0.368),
+  (0.000, 0.382)
+], segs=32)
+  | rot(0, 90, 0)
+
+# Sculpted upper & lower scrolled butterfly-bow wings in XZ plane
+_bow_prof = [(-0.014, 0.000), (-0.008, 0.012), (0.008, 0.012), (0.014, 0.000), (0.008, -0.012), (-0.008, -0.012)]
+
+_upper_loop_path = nurbs([
+  (0.172, 0.0,  0.012),
+  (0.155, 0.0,  0.095),
+  (0.220, 0.0,  0.168),
+  (0.312, 0.0,  0.156),
+  (0.352, 0.0,  0.092),
+  (0.318, 0.0,  0.034),
+  (0.242, 0.0,  0.014)
+], degree=3, segs=36)
+
+_lower_loop_path = nurbs([
+  (0.172, 0.0, -0.012),
+  (0.155, 0.0, -0.095),
+  (0.220, 0.0, -0.168),
+  (0.312, 0.0, -0.156),
+  (0.352, 0.0, -0.092),
+  (0.318, 0.0, -0.034),
+  (0.242, 0.0, -0.014)
+], degree=3, segs=36)
+
+# Inner decorative filigree curl scrolls inside each wing
+_upper_curl_path = nurbs([
+  (0.195, 0.0,  0.020),
+  (0.215, 0.0,  0.088),
+  (0.280, 0.0,  0.098),
+  (0.290, 0.0,  0.052)
+], degree=3, segs=24)
+
+_lower_curl_path = nurbs([
+  (0.195, 0.0, -0.020),
+  (0.215, 0.0, -0.088),
+  (0.280, 0.0, -0.098),
+  (0.290, 0.0, -0.052)
+], degree=3, segs=24)
+
+_bow_u = sweep(_bow_prof, _upper_loop_path, scale_end=0.88)
+_bow_l = sweep(_bow_prof, _lower_loop_path, scale_end=0.88)
+_curl_u = tube(_upper_curl_path, r=0.010, segs=12)
+_curl_l = tube(_lower_curl_path, r=0.010, segs=12)
+_hub_jewel = sphere(0.034, segs=24, rings=16) | scale(0.85, 0.65, 1.0) | move(0.236, 0, 0)
+
+windup_key = _key_shaft
+  | add(_bow_u)
+  | add(_bow_l)
+  | add(_curl_u)
+  | add(_curl_l)
+  | add(_hub_jewel)
+  | move(1.290, 0.0, 0.285)
+  | mat("champagne_gold", color=(0.94, 0.80, 0.42), metallic=0.95, roughness=0.14)
+  | smooth(38)
+  | pivot((1.290, 0.0, 0.285))

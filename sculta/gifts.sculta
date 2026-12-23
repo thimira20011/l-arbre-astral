@@ -1,0 +1,93 @@
+# L'Arbre Astral (Holiday 2026) — Module 6: Luxury Couture Gift Boxes
+# 5 varied luxury gift boxes (`gift_1` .. `gift_5`) arranged on the floor (z0=0) around the plinth
+# (plinth base r=1.45m; gifts sit at radial distances 1.92m .. 2.08m with generous clearance from plinth,
+# from each other, and leaving the +X lane 100% open for the interactive brass `windup_key`!)
+
+# Sculpted 4-loop satin ribbon bow + center knot + draped tails macro (centered at (0,0,z_top))
+_bow_prof = [
+  (-0.024,  0.000),
+  (-0.015,  0.008),
+  ( 0.015,  0.008),
+  ( 0.024,  0.000),
+  ( 0.015, -0.008),
+  (-0.015, -0.008)
+]
+
+def bow_loop(ang_deg, span=0.115, peak=0.082) = (
+  sweep(
+    _bow_prof,
+    nurbs([
+      (0.000, 0.000, 0.006),
+      (span * 0.45, 0.000, peak * 1.15),
+      (span,        0.000, peak * 0.72),
+      (span * 0.96, 0.000, 0.014),
+      (span * 0.38, 0.000, 0.008),
+      (0.000,       0.000, 0.006)
+    ], degree=3, segs=22),
+    scale_end=0.95
+  )
+  | rot(0, 0, ang_deg)
+)
+
+def make_bow(z_top, s=1.0) = (
+  sphere(0.032 * s, segs=18, rings=12)
+  | scale(1.0, 1.0, 0.78)
+  | move(0, 0, 0.020 * s)
+  | add(bow_loop( 28, 0.115 * s, 0.084 * s))
+  | add(bow_loop(152, 0.115 * s, 0.084 * s))
+  | add(bow_loop(208, 0.115 * s, 0.084 * s))
+  | add(bow_loop(332, 0.115 * s, 0.084 * s))
+  | add(bow_loop( 90, 0.082 * s, 0.068 * s))
+  | add(bow_loop(270, 0.082 * s, 0.068 * s))
+  | move(0, 0, z_top)
+)
+
+# Luxury rectangular gift box with beveled edges, fitted lid rim, crossed satin ribbons & sculpted bow
+def make_rect_gift(w, d, h, lid_h, bow_s, px, py, rz_deg, mat_name, col) = (
+  box(w, d, h - lid_h + 0.01, z0=0)
+  | bevel(vertical, 0.016, segs=2)
+  | add(box(w + 0.022, d + 0.022, lid_h, z0=h - lid_h) | bevel(all, 0.010, segs=2))
+  | add(box(w + 0.036, 0.056, h + 0.010, z0=0.002) | bevel(all, 0.006, segs=1))
+  | add(box(0.056, d + 0.036, h + 0.010, z0=0.002) | bevel(all, 0.006, segs=1))
+  | add(make_bow(h + 0.006, bow_s))
+  | rot(0, 0, rz_deg)
+  | move(px, py, 0)
+  | mat(mat_name, color=col, metallic=0.26, roughness=0.34)
+  | smooth(32)
+  | pivot("base")
+)
+
+# 1. `gift_1`: Square Ruby Velvet Couture Box (front-right in Three.js [+0.90, 0, +1.70])
+gift_1 = make_rect_gift(0.50, 0.50, 0.44, 0.10, 1.05, 0.90, -1.70, 18, "gift_ruby", (0.64, 0.10, 0.18))
+
+# 2. `gift_2`: Tall Royal Sapphire Perfume Tower Box (front-left in Three.js [-0.92, 0, +1.73])
+gift_2 = make_rect_gift(0.36, 0.36, 0.62, 0.11, 0.90, -0.92, -1.73, -24, "gift_sapphire", (0.10, 0.22, 0.54))
+
+# 3. `gift_3`: Parisian Cylindrical Champagne-Pearl Hatbox (front-center foreground in Three.js [+0.07, 0, +2.08])
+_hat_body = cyl(0.275, 0.300, segs=40, z0=0)
+_hat_lid = revolve([
+  (0.000, 0.285),
+  (0.292, 0.285),
+  (0.294, 0.370),
+  (0.284, 0.382),
+  (0.000, 0.382)
+], segs=40)
+_hat_rib_a = box(0.600, 0.054, 0.390, z0=0.002) | bevel(all, 0.006, segs=1)
+_hat_rib_b = box(0.054, 0.600, 0.390, z0=0.002) | bevel(all, 0.006, segs=1)
+
+gift_3 = _hat_body
+  | add(_hat_lid)
+  | add(_hat_rib_a)
+  | add(_hat_rib_b)
+  | add(make_bow(0.386, 1.00))
+  | rot(0, 0, 12)
+  | move(0.07, -2.08, 0)
+  | mat("gift_champagne", color=(0.88, 0.76, 0.54), metallic=0.42, roughness=0.28)
+  | smooth(35)
+  | pivot("base")
+
+# 4. `gift_4`: Wide Luxury Emerald Couture Apparel Box (mid-left in Three.js [-1.88, 0, +0.86])
+gift_4 = make_rect_gift(0.62, 0.44, 0.26, 0.08, 1.00, -1.88, -0.86, 32, "gift_emerald", (0.08, 0.36, 0.26))
+
+# 5. `gift_5`: Medium Amethyst Velvet Jewel Coffret Box (back-right in Three.js [+1.12, 0, -1.60])
+gift_5 = make_rect_gift(0.42, 0.38, 0.38, 0.09, 0.92, 1.12, 1.60, -34, "gift_amethyst", (0.40, 0.14, 0.52))

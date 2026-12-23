@@ -1,0 +1,96 @@
+# L'Arbre Astral (Holiday 2026) — Module 2: Sculpted Haute-Couture Evergreen Tiers
+# 7 sculpted multi-lobe star-bough evergreen tiers (`tier_1` bottom to `tier_7` top)
+# Vertical span: z = 0.52m .. 4.35m | Outer lobe radius: 1.62m (tier_1) -> 0.36m (tier_7)
+# Each tier features:
+#   - 10..14 undulating botanical couture bough lobes with subtle central frond rib creases
+#   - Slightly upturned scalloped skirt tips that catch rim lighting
+#   - Graceful helical couture twist along height + staggered rotational interleaving
+#   - Solid vaulted bell underside (genus 0, zero peek-through, zero interpenetration between tiers!)
+#   - Dedicated `pivot("base")` for independent Three.js Clockwork Bloom levitation & counter-rotation
+
+def bough_ring(r_lobe, r_trough, n_lobes, phase, pts_per_lobe=8) = [
+  ((r_trough + (r_lobe - r_trough) * (0.50 + 0.50 * cos(n_lobes * 2 * pi * i / (n_lobes * pts_per_lobe)) + 0.09 * (cos(2 * n_lobes * 2 * pi * i / (n_lobes * pts_per_lobe)) - 1.0) * 0.5)) * cos(2 * pi * i / (n_lobes * pts_per_lobe) + phase),
+   (r_trough + (r_lobe - r_trough) * (0.50 + 0.50 * cos(n_lobes * 2 * pi * i / (n_lobes * pts_per_lobe)) + 0.09 * (cos(2 * n_lobes * 2 * pi * i / (n_lobes * pts_per_lobe)) - 1.0) * 0.5)) * sin(2 * pi * i / (n_lobes * pts_per_lobe) + phase))
+  for i in range(n_lobes * pts_per_lobe)
+]
+
+# Sculptural vaulted bough tier builder:
+# Outer loft flares out slightly above z_tip (creating upturned scalloped bough tips!), then curves
+# gracefully inward in a concave couture bell silhouette to a sleek upper collar so the tier above
+# drapes 18cm smoothly over its shoulder with zero interpenetration and genus 0 wall integrity.
+def make_tier(z_tip, z_top, r_max, r_tr, r_top_l, r_top_t, n_lobes, ph0, twist_rad, r_cav_bot, z_cav_mid, r_cav_mid, z_cav_top, r_cav_top) = (
+  loft([
+    (z_tip,                           bough_ring(r_max * 0.945, r_tr * 0.955, n_lobes, ph0,                    8)),
+    (z_tip + (z_top - z_tip) * 0.035, bough_ring(r_max * 0.988, r_tr * 0.985, n_lobes, ph0 + twist_rad * 0.04, 8)),
+    (z_tip + (z_top - z_tip) * 0.085, bough_ring(r_max * 1.000, r_tr * 0.992, n_lobes, ph0 + twist_rad * 0.10, 8)),
+    (z_tip + (z_top - z_tip) * 0.160, bough_ring(r_max * 0.950, r_tr * 0.950, n_lobes, ph0 + twist_rad * 0.19, 8)),
+    (z_tip + (z_top - z_tip) * 0.300, bough_ring(r_max * 0.850, r_tr * 0.865, n_lobes, ph0 + twist_rad * 0.35, 8)),
+    (z_tip + (z_top - z_tip) * 0.480, bough_ring(r_max * 0.725, r_tr * 0.760, n_lobes, ph0 + twist_rad * 0.55, 8)),
+    (z_tip + (z_top - z_tip) * 0.680, bough_ring(r_top_l + (r_max * 0.725 - r_top_l) * 0.46, r_top_t + (r_tr * 0.760 - r_top_t) * 0.46, n_lobes, ph0 + twist_rad * 0.74, 8)),
+    (z_tip + (z_top - z_tip) * 0.840, bough_ring(r_top_l + (r_max * 0.725 - r_top_l) * 0.18, r_top_t + (r_tr * 0.760 - r_top_t) * 0.18, n_lobes, ph0 + twist_rad * 0.89, 8)),
+    (z_top,                           bough_ring(r_top_l,       r_top_t,      n_lobes, ph0 + twist_rad,        8))
+  ])
+  | cut(revolve([
+      (0.000,     z_tip - 0.05),
+      (r_cav_bot, z_tip - 0.05),
+      (r_cav_bot, z_tip + 0.06),
+      (r_cav_mid, z_cav_mid),
+      (r_cav_top, z_cav_top),
+      (0.000,     z_cav_top)
+    ], segs=48))
+  | mat("velvet_emerald", color=(0.06, 0.24, 0.17), metallic=0.10, roughness=0.46)
+  | smooth(48)
+  | pivot("base")
+)
+
+# Tier 1 (Bottom Skirt): z = 0.52m .. 1.24m, outer r = 1.62m, 14 lobes
+# Drapes 3cm below plinth top (z=0.55m, r=1.15m); vaulted underside clears plinth completely
+tier_1 = make_tier(0.52, 1.24, 1.62, 1.30, 0.75, 0.67, 14, 0.000,  0.17, 1.18, 0.74, 0.96, 1.02, 0.60)
+
+# Tier 2: z = 1.06m .. 1.78m, outer r = 1.42m, 14 lobes (staggered half-lobe)
+# Drapes 18cm smoothly over tier_1 shoulder (tier_1 r<=0.94 at z=1.06, top r=0.75 at z=1.24)
+tier_2 = make_tier(1.06, 1.78, 1.42, 1.15, 0.64, 0.57, 14, 0.224, -0.17, 1.01, 1.30, 0.84, 1.56, 0.50)
+
+# Tier 3: z = 1.60m .. 2.30m, outer r = 1.22m, 12 lobes
+# Drapes 18cm over tier_2 shoulder (tier_2 r<=0.80 at z=1.60, top r=0.64 at z=1.78)
+tier_3 = make_tier(1.60, 2.30, 1.22, 0.99, 0.52, 0.46, 12, 0.130,  0.19, 0.86, 1.84, 0.70, 2.08, 0.40)
+
+# Tier 4: z = 2.12m .. 2.82m, outer r = 1.02m, 12 lobes (staggered)
+# Drapes 18cm over tier_3 shoulder (tier_3 r<=0.66 at z=2.12, top r=0.52 at z=2.30)
+tier_4 = make_tier(2.12, 2.82, 1.02, 0.83, 0.41, 0.36, 12, 0.392, -0.19, 0.71, 2.36, 0.58, 2.60, 0.30)
+
+# Tier 5: z = 2.64m .. 3.32m, outer r = 0.82m, 10 lobes
+# Drapes 18cm over tier_4 shoulder (tier_4 r<=0.53 at z=2.64, top r=0.41 at z=2.82)
+tier_5 = make_tier(2.64, 3.32, 0.82, 0.67, 0.29, 0.25, 10, 0.080,  0.21, 0.57, 2.88, 0.45, 3.10, 0.22)
+
+# Tier 6: z = 3.14m .. 3.80m, outer r = 0.60m, 10 lobes (staggered)
+# Drapes 18cm over tier_5 shoulder (tier_5 r<=0.40 at z=3.14, top r=0.29 at z=3.32)
+tier_6 = make_tier(3.14, 3.80, 0.60, 0.49, 0.16, 0.13, 10, 0.394, -0.21, 0.42, 3.38, 0.32, 3.58, 0.14)
+
+# Tier 7 (Crown Spire): z = 3.65m .. 4.35m, outer r = 0.37m tapering to r = 0.056m collar for star_topper
+# Drapes 15cm over tier_6 shoulder (tier_6 r<=0.23 at z=3.65, top r=0.16 at z=3.80)
+_t7_outer = loft([
+  (3.65, bough_ring(0.352, 0.296, 10, 0.120, 8)),
+  (3.68, bough_ring(0.366, 0.304, 10, 0.135, 8)),
+  (3.72, bough_ring(0.370, 0.308, 10, 0.155, 8)),
+  (3.79, bough_ring(0.336, 0.282, 10, 0.190, 8)),
+  (3.89, bough_ring(0.278, 0.236, 10, 0.240, 8)),
+  (4.01, bough_ring(0.210, 0.180, 10, 0.295, 8)),
+  (4.13, bough_ring(0.146, 0.126, 10, 0.345, 8)),
+  (4.24, bough_ring(0.090, 0.080, 10, 0.385, 8)),
+  (4.35, bough_ring(0.056, 0.052, 10, 0.410, 8))
+])
+_t7_cavity = revolve([
+  (0.000, 3.58),
+  (0.272, 3.58),
+  (0.272, 3.72),
+  (0.215, 3.88),
+  (0.095, 4.04),
+  (0.000, 4.04)
+], segs=40)
+
+tier_7 = _t7_outer
+  | cut(_t7_cavity)
+  | mat("velvet_emerald", color=(0.06, 0.24, 0.17), metallic=0.10, roughness=0.46)
+  | smooth(48)
+  | pivot("base")

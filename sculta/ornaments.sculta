@@ -1,0 +1,137 @@
+# L'Arbre Astral (Holiday 2026) — Module 4: 5 Jewelry-Grade Ornament Prototypes
+# Each prototype is spaced cleanly along X (zero overlap) with `pivot("center")`,
+# so its exported glTF mesh vertices are centered cleanly around local (0, 0, 0)
+# for direct extraction & InstancedMesh rendering in Three.js!
+
+def poly_ring(r, n, phase=0.0) = [
+  (r * cos(2 * pi * i / n + phase), r * sin(2 * pi * i / n + phase))
+  for i in range(n)
+]
+
+def fluted_ring(r_out, depth, n, pts=4) = [
+  ((r_out - depth * (0.5 - 0.5 * cos(n * 2 * pi * i / (n * pts)))) * cos(2 * pi * i / (n * pts)),
+   (r_out - depth * (0.5 - 0.5 * cos(n * 2 * pi * i / (n * pts)))) * sin(2 * pi * i / (n * pts)))
+  for i in range(n * pts)
+]
+
+def star_poly(r_out, r_in, n) = [
+  ((r_in + (r_out - r_in) * (1 - (i % 2))) * cos(2 * pi * i / (2 * n)),
+   (r_in + (r_out - r_in) * (1 - (i % 2))) * sin(2 * pi * i / (2 * n)))
+  for i in range(2 * n)
+]
+
+# Helper for ornate ribbed brass crown cap & sturdy hanging ring (zero thin walls)
+def make_cap(z_base, r_cap=0.032) = (
+  revolve([
+    (0.000, z_base - 0.008),
+    (r_cap, z_base - 0.008),
+    (r_cap * 1.06, z_base + 0.004),
+    (r_cap * 0.86, z_base + 0.014),
+    (r_cap * 0.94, z_base + 0.022),
+    (r_cap * 0.58, z_base + 0.030),
+    (0.000, z_base + 0.030)
+  ], segs=24)
+  | add(torus(0.018, 0.006, segs=24, rings=12) | rot(90, 0, 0) | move(0, 0, z_base + 0.042))
+)
+
+# 1. `orn_faceted_gem`: Faceted 12-sided brilliant-cut jewel bauble (r = 0.095m) + ribbed brass cap & ring
+_gem_body = loft([
+  (-0.095, poly_ring(0.012, 12, 0.0)),
+  (-0.072, poly_ring(0.068, 12, pi / 12)),
+  (-0.026, poly_ring(0.095, 12, 0.0)),
+  ( 0.026, poly_ring(0.095, 12, pi / 12)),
+  ( 0.072, poly_ring(0.068, 12, 0.0)),
+  ( 0.095, poly_ring(0.024, 12, pi / 12))
+])
+orn_faceted_gem = _gem_body
+  | add(make_cap(0.090, 0.032))
+  | move(-0.64, 0, 0)
+  | mat("ruby_jewel", color=(0.82, 0.12, 0.24), metallic=0.35, roughness=0.14)
+  | flat()
+  | pivot("center")
+
+# 2. `orn_faberge_drop`: Elongated fluted Imperial Fabergé teardrop finial (h ≈ 0.24m, r ≈ 0.066m)
+_drop_body = loft([
+  (-0.120, fluted_ring(0.006, 0.000, 14, 4)),
+  (-0.098, fluted_ring(0.016, 0.002, 14, 4)),
+  (-0.068, fluted_ring(0.036, 0.005, 14, 4)),
+  (-0.030, fluted_ring(0.056, 0.008, 14, 4)),
+  ( 0.008, fluted_ring(0.066, 0.009, 14, 4)),
+  ( 0.042, fluted_ring(0.062, 0.008, 14, 4)),
+  ( 0.068, fluted_ring(0.044, 0.005, 14, 4)),
+  ( 0.084, fluted_ring(0.024, 0.002, 14, 4))
+])
+_drop_finial_bead = sphere(0.013, segs=18, rings=12) | move(0, 0, -0.114)
+orn_faberge_drop = _drop_body
+  | add(_drop_finial_bead)
+  | add(make_cap(0.078, 0.028))
+  | move(-0.32, 0, 0)
+  | mat("sapphire_enamel", color=(0.14, 0.34, 0.82), metallic=0.45, roughness=0.16)
+  | smooth(36)
+  | pivot("center")
+
+# 3. `orn_fluted_sphere`: Sculpted 14-lobe gadrooned couture sphere ornament (r = 0.100m) + ornate cap
+_fluted_body = loft([
+  (-0.098, fluted_ring(0.018, 0.002, 14, 4)),
+  (-0.086, fluted_ring(0.052, 0.007, 14, 4)),
+  (-0.062, fluted_ring(0.080, 0.011, 14, 4)),
+  (-0.030, fluted_ring(0.096, 0.013, 14, 4)),
+  ( 0.000, fluted_ring(0.100, 0.014, 14, 4)),
+  ( 0.030, fluted_ring(0.096, 0.013, 14, 4)),
+  ( 0.062, fluted_ring(0.080, 0.011, 14, 4)),
+  ( 0.086, fluted_ring(0.052, 0.007, 14, 4)),
+  ( 0.098, fluted_ring(0.022, 0.002, 14, 4))
+])
+orn_fluted_sphere = _fluted_body
+  | add(make_cap(0.092, 0.033))
+  | move(0.00, 0, 0)
+  | mat("champagne_pearl", color=(0.94, 0.82, 0.56), metallic=0.72, roughness=0.20)
+  | smooth(40)
+  | pivot("center")
+
+# 4. `orn_diamond_prism`: Sleek faceted 8-sided crystal bipyramid pendant (h ≈ 0.23m, r = 0.064m)
+_prism_body = loft([
+  (-0.116, poly_ring(0.005, 8, 0.0)),
+  (-0.068, poly_ring(0.044, 8, pi / 8)),
+  ( 0.006, poly_ring(0.064, 8, 0.0)),
+  ( 0.032, poly_ring(0.064, 8, 0.0)),
+  ( 0.068, poly_ring(0.042, 8, pi / 8)),
+  ( 0.084, poly_ring(0.022, 8, 0.0))
+])
+orn_diamond_prism = _prism_body
+  | add(make_cap(0.078, 0.026))
+  | move(0.32, 0, 0)
+  | mat("amethyst_crystal", color=(0.58, 0.24, 0.86), metallic=0.28, roughness=0.10)
+  | flat()
+  | pivot("center")
+
+# 5. `orn_star_charm`: Beveled 6-point golden celestial star charm (r = 0.090m) for Wish Comets
+# Built as a crisp 3D faceted star bipyramid rotated upright in XZ plane + gold hanging bail
+_star_pts_6 = [
+  ((0.042 + 0.048 * (1 - (i % 2))) * cos(2 * pi * i / 12 + pi / 2),
+   (0.042 + 0.048 * (1 - (i % 2))) * sin(2 * pi * i / 12 + pi / 2))
+  for i in range(12)
+]
+_star_core_6 = [
+  ((0.009 + 0.005 * (1 - (i % 2))) * cos(2 * pi * i / 12 + pi / 2),
+   (0.009 + 0.005 * (1 - (i % 2))) * sin(2 * pi * i / 12 + pi / 2))
+  for i in range(12)
+]
+_star_body = loft([
+  (-0.024, _star_core_6),
+  (-0.006, _star_pts_6),
+  ( 0.006, _star_pts_6),
+  ( 0.024, _star_core_6)
+])
+  | rot(90, 0, 0)
+
+_star_bail = torus(0.017, 0.006, segs=24, rings=12)
+  | rot(90, 0, 0)
+  | move(0, 0, 0.098)
+
+orn_star_charm = _star_body
+  | add(_star_bail)
+  | move(0.64, 0, 0)
+  | mat("celestial_gold", color=(0.98, 0.84, 0.36), metallic=0.95, roughness=0.14)
+  | smooth(24)
+  | pivot("center")
