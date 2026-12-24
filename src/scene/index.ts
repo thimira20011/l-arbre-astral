@@ -3,6 +3,7 @@ import type {
   CameraPresetId,
   PaletteId,
   SceneCallbacks,
+  SharedCardPayload,
   SnowLevel,
   TreeSceneController,
   WishItem,
@@ -24,24 +25,37 @@ export async function createTreeScene(
   const safeCallbacks: SceneCallbacks = callbacks ?? {};
   const paletteConfig = PALETTES[initialPalette] ?? PALETTES[DEFAULT_PALETTE_ID];
 
-  // 1. Initialize WebGL stage, studio reflections, post-processing, sky dome & lighting
+  // 1. Initialize WebGL stage, dark-salon PMREM, seamless 3D aurora sky, Reflector & lighting
   const stage = new Stage({
     container,
     initialPalette: paletteConfig,
   });
 
-  // 2. Load sculpted Sculta GLB modules, upgrade cinema PBR materials & dress 77 ornaments
+  // 2. Load sculpted Sculta GLB modules, velvet pine micro-grain, split gifts & 77 pendulum ornaments
   const tree = new TreeAssembly();
   stage.scene.add(tree.root);
   await tree.load(paletteConfig, safeCallbacks.onLoadProgress);
 
-  // 3. Build 264 helical HDR fairy lights, DOF bokeh snowfall, motes & stardust burst pool
+  // 3. Build 264 helical HDR fairy lights, creamy DOF bokeh snowfall + cursor wake & stardust pool
   const effects = new Effects(stage.scene, tree, paletteConfig, () => {
-    stage.pulseCoreLight(1.7);
+    stage.pulseCoreLight(0.85);
   });
 
-  // 4. Unified bloom setter so UI clicks & direct 3D wind-up key clicks stay 100% synced
   let disposed = false;
+
+  // 4. Wire horological wind-up key mainspring events to keyhole sparks, stage speed & callbacks
+  tree.setWindEventListeners({
+    onWindUpPulse(tension, delta, keyholePos) {
+      if (disposed) return;
+      effects.spawnBurst(keyholePos, 0xffd870, 9, 0.85);
+      safeCallbacks.onWindUpPulse?.(tension, delta);
+    },
+    onWindTensionChange(tension) {
+      if (disposed) return;
+      stage.setWindTensionBoost(tension);
+      safeCallbacks.onWindTensionChange?.(tension);
+    },
+  });
 
   const setBloom = (open: boolean): void => {
     if (disposed) return;
@@ -60,10 +74,17 @@ export async function createTreeScene(
     return next;
   };
 
-  // 5. Wire interactive ornament/windup-key raycasting & Wish Comet ascent system
-  const wishSystem = new WishSystem(stage, tree, effects, safeCallbacks, () => {
-    toggleBloom();
-  });
+  const setPalette = (id: PaletteId): void => {
+    if (disposed) return;
+    const nextPalette = PALETTES[id];
+    if (!nextPalette) return;
+    stage.applyPalette(nextPalette, true);
+    tree.applyPalette(nextPalette, true);
+    effects.applyPalette(nextPalette, true);
+  };
+
+  // 5. Wire interactive ornaments (pendulum physics), drag/click wind-up key, gifts & Wish Comets
+  const wishSystem = new WishSystem(stage, tree, effects, safeCallbacks);
 
   if (initialWishes && initialWishes.length > 0) {
     wishSystem.seedInitialWishes(initialWishes);
@@ -86,21 +107,13 @@ export async function createTreeScene(
     stage.update(dt, elapsedSeconds);
   });
 
-  // Perform an immediate initial frame & report ready
   safeCallbacks.onLoadProgress?.(1, 'Salon ready');
   safeCallbacks.onReady?.();
 
   return {
     setBloom,
     toggleBloom,
-    setPalette(id: PaletteId): void {
-      if (disposed) return;
-      const nextPalette = PALETTES[id];
-      if (!nextPalette) return;
-      stage.applyPalette(nextPalette, true);
-      tree.applyPalette(nextPalette, true);
-      effects.applyPalette(nextPalette, true);
-    },
+    setPalette,
     setCameraPreset(id: CameraPresetId): void {
       if (disposed) return;
       stage.setCameraPreset(id, tree.getBloomOpen());
@@ -113,12 +126,36 @@ export async function createTreeScene(
       if (disposed) return;
       stage.setAutoRotate(enabled);
     },
-    launchWish(text: string): WishItem {
-      return wishSystem.launchWish(text);
+    launchWish(text: string, from?: string): WishItem {
+      return wishSystem.launchWish(text, from);
     },
     triggerSparkleWave(): void {
       if (disposed) return;
       effects.triggerSparkleWave();
+    },
+    windKey(impulse = 0.28): void {
+      if (disposed) return;
+      tree.windKey(impulse);
+    },
+    setCrystalFinish(enabled: boolean): void {
+      if (disposed) return;
+      tree.setCrystalFinish(enabled);
+    },
+    playSharedWishArrival(payload: SharedCardPayload): void {
+      if (disposed) return;
+      if (payload.palette && PALETTES[payload.palette]) {
+        setPalette(payload.palette);
+      }
+      if (payload.bloom === true && !tree.getBloomOpen()) {
+        setBloom(true);
+      }
+      wishSystem.playSharedWishArrival(payload);
+    },
+    captureSnapshot(): string {
+      if (disposed) return '';
+      // Synchronously render via composer immediately before reading canvas pixels
+      stage.renderNow();
+      return stage.renderer.domElement.toDataURL('image/png');
     },
     getBloomOpen(): boolean {
       return tree.getBloomOpen();

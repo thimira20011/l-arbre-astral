@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import type { SceneCallbacks, WishItem } from '../types';
+import type { GiftId, SceneCallbacks, SharedCardPayload, WishItem } from '../types';
 import type { Effects } from './Effects';
 import type { Stage } from './Stage';
-import type { InteractiveOrnament, TreeAssembly, WishPerchSlot } from './TreeAssembly';
+import type {
+  GiftRig,
+  InteractiveOrnament,
+  TreeAssembly,
+  WishPerchSlot,
+} from './TreeAssembly';
 
 const CLICK_DRAG_THRESHOLD_PX = 6;
 const COMET_FLIGHT_DURATION = 2.1;
+const SHARED_ORB_DURATION = 2.3;
 const TRAIL_POINTS = 72;
+const SHARED_TRAIL_POINTS = 96;
 
 const TRAIL_VERTEX_SHADER = /* glsl */ `
   attribute float aSize;
@@ -59,7 +66,9 @@ interface LandedCharm {
 }
 
 interface ActiveComet {
+  kind: 'wish' | 'shared-orb';
   wish: WishItem;
+  sharedPayload?: SharedCardPayload;
   slot: WishPerchSlot;
   elapsed: number;
   duration: number;
@@ -68,6 +77,7 @@ interface ActiveComet {
   startY: number;
   spinTurns: number;
   sparkAccum: number;
+  trailLen: number;
   headMesh: THREE.Mesh;
   headMat: THREE.MeshPhysicalMaterial;
   haloSprite: THREE.Sprite;
@@ -82,33 +92,50 @@ interface ActiveComet {
   history: THREE.Vector3[];
 }
 
+type HoverKind = 'ornament' | 'windup' | 'gift' | null;
+
 export class WishSystem {
   private readonly stage: Stage;
   private readonly tree: TreeAssembly;
   private readonly effects: Effects;
   private readonly callbacks: SceneCallbacks;
-  private readonly onToggleBloom: () => void;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2(-99, -99);
   private readonly downClient = { x: 0, y: 0 };
+  private readonly prevClient = { x: 0, y: 0, valid: false };
+  private readonly prevWakeWorld = new THREE.Vector3();
+  private hasPrevWakeWorld = false;
+
   private pointerDown = false;
   private pointerInside = false;
+  private draggingWindupKey = false;
+  private windDragMovedPx = 0;
 
   private hoveredOrnament: InteractiveOrnament | null = null;
   private hoveredCharm: LandedCharm | null = null;
+  private hoveredGift: GiftRig | null = null;
   private hoveredWindupKey = false;
-  private lastHoverState = false;
+  private lastHoverKind: HoverKind = null;
+  private lastHoverLabel: string | undefined;
 
   private readonly landedCharms: LandedCharm[] = [];
   private readonly landedCharmMeshes: THREE.Mesh[] = [];
   private readonly activeComets: ActiveComet[] = [];
   private readonly fallbackStarGeo: THREE.BufferGeometry;
+  private readonly sharedOrbGeo: THREE.BufferGeometry;
   private readonly haloTexture: THREE.CanvasTexture;
   private slotCursor = 0;
 
   private readonly tempVecA = new THREE.Vector3();
   private readonly tempVecB = new THREE.Vector3();
+  private readonly tempCamForward = new THREE.Vector3();
+  private readonly tempCamRight = new THREE.Vector3();
+  private readonly tempCamUp = new THREE.Vector3();
+  private readonly tempPlane = new THREE.Plane();
+  private readonly tempWakeHit = new THREE.Vector3();
+  private readonly tempWakeVel = new THREE.Vector3();
+  private readonly tempBrushPush = new THREE.Vector3();
 
   private readonly onPointerDownBound: (e: PointerEvent) => void;
   private readonly onPointerMoveBound: (e: PointerEvent) => void;
@@ -122,15 +149,14 @@ export class WishSystem {
     tree: TreeAssembly,
     effects: Effects,
     callbacks: SceneCallbacks,
-    onToggleBloom: () => void,
   ) {
     this.stage = stage;
     this.tree = tree;
     this.effects = effects;
     this.callbacks = callbacks;
-    this.onToggleBloom = onToggleBloom;
 
     this.fallbackStarGeo = new THREE.OctahedronGeometry(0.08, 0);
+    this.sharedOrbGeo = new THREE.IcosahedronGeometry(0.115, 2);
     this.haloTexture = this.createHaloTexture();
 
     const dom = this.stage.renderer.domElement;
@@ -173,28 +199,106 @@ export class WishSystem {
     this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  private feedSnowGlobeWake(): void {
+    this.raycaster.setFromCamera(this.pointerNdc, this.stage.camera);
+    this.stage.camera.getWorldDirection(this.tempCamForward);
+    // Vertical interaction plane through the tree axis facing the camera
+    this.tempPlane.setFromNormalAndCoplanarPoint(
+      this.tempCamForward,
+      this.stage.controls.target,
+    );
+    const hit = this.raycaster.ray.intersectPlane(this.tempPlane, this.tempWakeHit);
+    if (!hit) return;
+
+    if (this.hasPrevWakeWorld) {
+      this.tempWakeVel.subVectors(this.tempWakeHit, this.prevWakeWorld).multiplyScalar(22.0);
+      const speed = this.tempWakeVel.length();
+      if (speed > 8.5) {
+        this.tempWakeVel.multiplyScalar(8.5 / speed);
+      }
+      this.effects.applyCursorWake(this.tempWakeHit, this.tempWakeVel);
+    }
+    this.prevWakeWorld.copy(this.tempWakeHit);
+    this.hasPrevWakeWorld = true;
+  }
+
   private handlePointerDown(e: PointerEvent): void {
     if (e.button !== 0) return;
     this.pointerDown = true;
     this.downClient.x = e.clientX;
     this.downClient.y = e.clientY;
+    this.prevClient.x = e.clientX;
+    this.prevClient.y = e.clientY;
+    this.prevClient.valid = true;
     this.updatePointerNdc(e);
+
+    // Check if user grabbed the 3D brass wind-up key to drag-turn it!
+    const hit = this.raycastInteractive();
+    if (hit?.kind === 'windup') {
+      this.draggingWindupKey = true;
+      this.windDragMovedPx = 0;
+      this.tree.setWindDragging(true);
+      this.stage.setControlsEnabled(false);
+    }
   }
 
   private handlePointerMove(e: PointerEvent): void {
     this.pointerInside = true;
+    const dx = this.prevClient.valid ? e.clientX - this.prevClient.x : 0;
+    const dy = this.prevClient.valid ? e.clientY - this.prevClient.y : 0;
+    this.prevClient.x = e.clientX;
+    this.prevClient.y = e.clientY;
+    this.prevClient.valid = true;
+
     this.updatePointerNdc(e);
-    this.evaluateHover();
+
+    // 1. If drag-turning the 3D brass wind-up key, turn it 1:1 with pointer motion!
+    if (this.draggingWindupKey) {
+      const stepDist = Math.hypot(dx, dy);
+      this.windDragMovedPx += stepDist;
+      if (stepDist > 0.25) {
+        const deltaRad = -dy * 0.02 + dx * 0.009;
+        this.tree.applyWindKeyDelta(deltaRad, true);
+      }
+      return;
+    }
+
+    // 2. Feed Snow Globe Cursor Wake so sweeping/dragging swirls snow organically
+    this.feedSnowGlobeWake();
+
+    // 3. Evaluate hover & brush momentum across ornaments, wind-up key, and gifts
+    this.evaluateHover(dx, dy);
   }
 
   private handlePointerLeave(): void {
     this.pointerInside = false;
     this.pointerDown = false;
+    this.prevClient.valid = false;
+    this.hasPrevWakeWorld = false;
+    if (this.draggingWindupKey) {
+      this.draggingWindupKey = false;
+      this.tree.setWindDragging(false);
+      this.stage.setControlsEnabled(true);
+    }
     this.clearHover();
   }
 
   private handlePointerUp(e: PointerEvent): void {
-    if (!this.pointerDown || e.button !== 0) return;
+    if (e.button !== 0) return;
+
+    if (this.draggingWindupKey) {
+      this.draggingWindupKey = false;
+      this.tree.setWindDragging(false);
+      this.stage.setControlsEnabled(true);
+      this.pointerDown = false;
+      // A crisp click (< 6px) on the brass wind-up key delivers a tactile horological wind impulse!
+      if (this.windDragMovedPx < CLICK_DRAG_THRESHOLD_PX) {
+        this.tree.windKey(0.28);
+      }
+      return;
+    }
+
+    if (!this.pointerDown) return;
     this.pointerDown = false;
 
     const dx = e.clientX - this.downClient.x;
@@ -213,7 +317,9 @@ export class WishSystem {
     } else if (hit.kind === 'charm') {
       this.triggerCharmClick(hit.charm);
     } else if (hit.kind === 'windup') {
-      this.triggerWindupKeyClick();
+      this.tree.windKey(0.28);
+    } else if (hit.kind === 'gift') {
+      this.triggerGiftClick(hit.gift);
     }
   }
 
@@ -221,12 +327,14 @@ export class WishSystem {
     | { kind: 'ornament'; ornament: InteractiveOrnament }
     | { kind: 'charm'; charm: LandedCharm }
     | { kind: 'windup' }
+    | { kind: 'gift'; gift: GiftRig }
     | null {
     this.raycaster.setFromCamera(this.pointerNdc, this.stage.camera);
 
     const targets: THREE.Object3D[] = [
       ...this.tree.ornamentMeshes,
       ...this.landedCharmMeshes,
+      ...this.tree.giftMeshes,
     ];
     if (this.tree.windupKeyMesh) {
       targets.push(this.tree.windupKeyMesh);
@@ -247,6 +355,12 @@ export class WishSystem {
       if (orn) return { kind: 'ornament', ornament: orn };
     }
 
+    const giftId = obj.userData.giftId as GiftId | undefined;
+    if (giftId) {
+      const gift = this.tree.getGiftById(giftId);
+      if (gift) return { kind: 'gift', gift };
+    }
+
     const charm = obj.userData.landedCharm as LandedCharm | undefined;
     if (charm) {
       return { kind: 'charm', charm };
@@ -255,7 +369,32 @@ export class WishSystem {
     return null;
   }
 
-  private evaluateHover(): void {
+  private emitHoverState(kind: HoverKind, label?: string): void {
+    const isHovering = kind !== null;
+    const prevHovering = this.lastHoverKind !== null;
+
+    if (kind !== this.lastHoverKind || label !== this.lastHoverLabel) {
+      this.lastHoverKind = kind;
+      this.lastHoverLabel = label;
+
+      const dom = this.stage.renderer.domElement;
+      if (kind === 'windup') {
+        dom.style.cursor = 'ew-resize';
+      } else if (isHovering) {
+        dom.style.cursor = 'pointer';
+      } else {
+        dom.style.cursor = '';
+      }
+
+      this.callbacks.onInteractiveHover?.(kind, label);
+    }
+
+    if (isHovering !== prevHovering) {
+      this.callbacks.onOrnamentHover?.(isHovering);
+    }
+  }
+
+  private evaluateHover(dx = 0, dy = 0): void {
     if (!this.pointerInside) {
       this.clearHover();
       return;
@@ -265,6 +404,7 @@ export class WishSystem {
 
     const nextOrn = hit?.kind === 'ornament' ? hit.ornament : null;
     const nextCharm = hit?.kind === 'charm' ? hit.charm : null;
+    const nextGift = hit?.kind === 'gift' ? hit.gift : null;
     const nextWindup = hit?.kind === 'windup';
 
     if (this.hoveredOrnament && this.hoveredOrnament !== nextOrn) {
@@ -275,6 +415,23 @@ export class WishSystem {
     }
     this.hoveredOrnament = nextOrn;
 
+    // Gentle cursor-brush pendulum momentum when gliding across an ornament!
+    const moveMag = Math.hypot(dx, dy);
+    if (nextOrn && moveMag > 2.2) {
+      this.stage.camera.matrixWorld.extractBasis(
+        this.tempCamRight,
+        this.tempCamUp,
+        this.tempCamForward,
+      );
+      const clampedDx = THREE.MathUtils.clamp(dx, -26, 26);
+      const clampedDy = THREE.MathUtils.clamp(dy, -26, 26);
+      this.tempBrushPush
+        .copy(this.tempCamRight)
+        .multiplyScalar(clampedDx * 0.085)
+        .addScaledVector(this.tempCamUp, -clampedDy * 0.045);
+      this.tree.impulseOrnamentPendulum(nextOrn, this.tempBrushPush, 1.0, false);
+    }
+
     if (this.hoveredCharm && this.hoveredCharm !== nextCharm) {
       this.animateCharmHover(this.hoveredCharm, false);
     }
@@ -283,16 +440,27 @@ export class WishSystem {
     }
     this.hoveredCharm = nextCharm;
 
+    if (this.hoveredGift && this.hoveredGift !== nextGift) {
+      this.tree.setGiftHover(this.hoveredGift, false);
+    }
+    if (nextGift && nextGift !== this.hoveredGift) {
+      this.tree.setGiftHover(nextGift, true);
+    }
+    this.hoveredGift = nextGift;
+
     if (nextWindup !== this.hoveredWindupKey) {
       this.hoveredWindupKey = nextWindup;
       this.tree.setWindupKeyHover(nextWindup);
     }
 
-    const isHovering = Boolean(nextOrn || nextCharm || nextWindup);
-    if (isHovering !== this.lastHoverState) {
-      this.lastHoverState = isHovering;
-      this.stage.renderer.domElement.style.cursor = isHovering ? 'pointer' : '';
-      this.callbacks.onOrnamentHover?.(isHovering);
+    if (nextWindup) {
+      this.emitHoverState('windup', 'Drag or click to wind clockwork');
+    } else if (nextGift) {
+      this.emitHoverState('gift', nextGift.spec.label);
+    } else if (nextOrn || nextCharm) {
+      this.emitHoverState('ornament');
+    } else {
+      this.emitHoverState(null);
     }
   }
 
@@ -305,15 +473,15 @@ export class WishSystem {
       this.animateCharmHover(this.hoveredCharm, false);
       this.hoveredCharm = null;
     }
+    if (this.hoveredGift) {
+      this.tree.setGiftHover(this.hoveredGift, false);
+      this.hoveredGift = null;
+    }
     if (this.hoveredWindupKey) {
       this.hoveredWindupKey = false;
       this.tree.setWindupKeyHover(false);
     }
-    if (this.lastHoverState) {
-      this.lastHoverState = false;
-      this.stage.renderer.domElement.style.cursor = '';
-      this.callbacks.onOrnamentHover?.(false);
-    }
+    this.emitHoverState(null);
   }
 
   private animateOrnamentHover(orn: InteractiveOrnament, entering: boolean): void {
@@ -336,18 +504,32 @@ export class WishSystem {
   }
 
   private triggerOrnamentClick(orn: InteractiveOrnament): void {
-    // Snappy GSAP elastic bounce + momentary luminous jewel surge
+    // 1. Snappy GSAP elastic bounce
     gsap.killTweensOf(orn, 'bounceScale');
-    orn.bounceScale = 1.36;
+    orn.bounceScale = 1.34;
     gsap.to(orn, {
       bounceScale: 1.0,
       duration: 0.78,
       ease: 'elastic.out(1.15, 0.36)',
     });
 
+    // 2. Strong weighted pendulum swing + traveling specular glint flash!
+    orn.mesh.getWorldPosition(this.tempVecA);
+    this.stage.camera.matrixWorld.extractBasis(
+      this.tempCamRight,
+      this.tempCamUp,
+      this.tempCamForward,
+    );
+    const tangentSign = orn.index % 2 === 0 ? 1 : -1;
+    this.tempBrushPush
+      .copy(this.tempCamRight)
+      .multiplyScalar(tangentSign * 0.85)
+      .addScaledVector(this.tempCamForward, -0.55)
+      .normalize();
+    this.tree.impulseOrnamentPendulum(orn, this.tempBrushPush, 4.1, true);
+
     orn.waveBoost = Math.max(orn.waveBoost, 1.0);
 
-    orn.mesh.getWorldPosition(this.tempVecA);
     const jewelHex = orn.material.color.getHex();
     this.effects.spawnBurst(this.tempVecA, jewelHex, 34, 1.45);
     this.effects.spawnBurst(this.tempVecA, 0xffe284, 18, 1.75);
@@ -370,12 +552,17 @@ export class WishSystem {
     this.callbacks.onOrnamentClick?.(100 + this.landedCharms.indexOf(charm));
   }
 
-  private triggerWindupKeyClick(): void {
-    if (this.tree.windupKeyMesh) {
-      this.tree.windupKeyMesh.getWorldPosition(this.tempVecA);
-      this.effects.spawnBurst(this.tempVecA, 0xffd870, 38, 1.55);
-    }
-    this.onToggleBloom();
+  private triggerGiftClick(gift: GiftRig): void {
+    this.tree.triggerGiftBounce(gift);
+
+    // Spawn celebratory ribbon-gold + velvet-jewel burst right above the sculpted bow!
+    this.tempVecA.set(gift.spec.x, gift.spec.bowTopY + 0.06, gift.spec.z);
+    const ribbonHex = gift.ribbonMat.color.getHex();
+    const wrapHex = gift.boxMat.color.getHex();
+    this.effects.spawnBurst(this.tempVecA, ribbonHex, 36, 1.65);
+    this.effects.spawnBurst(this.tempVecA, wrapHex, 18, 1.25);
+
+    this.callbacks.onGiftClick?.(gift.id);
   }
 
   private allocateWishSlot(): WishPerchSlot {
@@ -396,7 +583,6 @@ export class WishSystem {
       }
     }
 
-    // All slots filled: recycle gracefully with slight angular offset
     const reused = slots[this.slotCursor % slots.length];
     this.slotCursor += 1;
     return reused;
@@ -484,73 +670,87 @@ export class WishSystem {
     }
   }
 
-  /** Launches a radiant HDR golden comet spiraling up the tree and landing as a permanent star charm. */
-  public launchWish(text: string): WishItem {
+  private createWishItem(text: string, from?: string): WishItem {
     const cleanText = text.trim() || 'Starlight & Joy';
+    const cleanFrom = from?.trim() || undefined;
     const id =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `wish-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
 
-    const wish: WishItem = {
+    const item: WishItem = {
       id,
       text: cleanText,
       createdAt: Date.now(),
     };
+    if (cleanFrom) {
+      item.from = cleanFrom;
+    }
+    return item;
+  }
 
-    const slot = this.allocateWishSlot();
-    const targetWorld = this.getSlotWorldPosition(slot, this.tempVecA);
-    const targetAngle = Math.atan2(targetWorld.z, targetWorld.x);
-    const spinTurns = 1.35;
-    const startAngle = targetAngle - Math.PI * 2 * spinTurns;
-    const startRadius = 2.15;
-    const startY = 0.58;
+  private spawnCometEntity(opts: {
+    kind: 'wish' | 'shared-orb';
+    wish: WishItem;
+    sharedPayload?: SharedCardPayload;
+    slot: WishPerchSlot;
+    startAngle: number;
+    startRadius: number;
+    startY: number;
+    spinTurns: number;
+    duration: number;
+  }): void {
+    const isOrb = opts.kind === 'shared-orb';
+    const trailLen = isOrb ? SHARED_TRAIL_POINTS : TRAIL_POINTS;
+    const geo = isOrb
+      ? this.sharedOrbGeo
+      : (this.tree.starCharmGeometry ?? this.fallbackStarGeo);
 
-    const geo = this.tree.starCharmGeometry ?? this.fallbackStarGeo;
     const headMat = new THREE.MeshPhysicalMaterial({
-      color: 0xfff0b0,
-      emissive: new THREE.Color(0xffcc54),
-      emissiveIntensity: 2.0,
-      metalness: 0.9,
-      roughness: 0.1,
+      color: isOrb ? 0xfff7d4 : 0xfff0b0,
+      emissive: new THREE.Color(isOrb ? 0xffd768 : 0xffcc54),
+      emissiveIntensity: isOrb ? 2.65 : 2.0,
+      metalness: isOrb ? 0.35 : 0.9,
+      roughness: 0.08,
+      clearcoat: 1.0,
     });
     const headMesh = new THREE.Mesh(geo, headMat);
-    headMesh.scale.setScalar(1.25);
+    headMesh.scale.setScalar(isOrb ? 1.15 : 1.25);
 
     const haloMat = new THREE.SpriteMaterial({
       map: this.haloTexture,
-      color: 0xffe28a,
+      color: 0xffe48c,
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     const haloSprite = new THREE.Sprite(haloMat);
-    haloSprite.scale.set(0.58, 0.58, 1);
+    const baseHalo = isOrb ? 0.95 : 0.58;
+    haloSprite.scale.set(baseHalo, baseHalo, 1);
 
-    const light = new THREE.PointLight(0xffd472, 2.4, 4.8, 2);
+    const light = new THREE.PointLight(0xffd676, isOrb ? 3.2 : 2.4, isOrb ? 6.0 : 4.8, 2);
 
     const startPos = new THREE.Vector3(
-      Math.cos(startAngle) * startRadius,
-      startY,
-      Math.sin(startAngle) * startRadius,
+      Math.cos(opts.startAngle) * opts.startRadius,
+      opts.startY,
+      Math.sin(opts.startAngle) * opts.startRadius,
     );
     headMesh.position.copy(startPos);
     haloSprite.position.copy(startPos);
     light.position.copy(startPos);
 
-    // Curving Stardust Ribbon Trail
-    const trailPositions = new Float32Array(TRAIL_POINTS * 3);
-    const trailSizes = new Float32Array(TRAIL_POINTS);
-    const trailAlphas = new Float32Array(TRAIL_POINTS);
+    const trailPositions = new Float32Array(trailLen * 3);
+    const trailSizes = new Float32Array(trailLen);
+    const trailAlphas = new Float32Array(trailLen);
     const history: THREE.Vector3[] = [];
-    for (let i = 0; i < TRAIL_POINTS; i++) {
+    for (let i = 0; i < trailLen; i++) {
       history.push(startPos.clone());
       trailPositions[i * 3] = startPos.x;
       trailPositions[i * 3 + 1] = startPos.y;
       trailPositions[i * 3 + 2] = startPos.z;
-      const frac = 1 - i / (TRAIL_POINTS - 1);
-      trailSizes[i] = 0.03 + frac * 0.14;
-      trailAlphas[i] = Math.pow(frac, 1.75) * 0.95;
+      const frac = 1 - i / (trailLen - 1);
+      trailSizes[i] = (isOrb ? 0.045 : 0.03) + frac * (isOrb ? 0.18 : 0.14);
+      trailAlphas[i] = Math.pow(frac, 1.65) * 0.95;
     }
 
     const trailGeo = new THREE.BufferGeometry();
@@ -562,7 +762,7 @@ export class WishSystem {
     const trailMat = new THREE.ShaderMaterial({
       uniforms: {
         uPixelRatio: { value: dpr },
-        uTrailColor: { value: new THREE.Color(0xffc95c) },
+        uTrailColor: { value: new THREE.Color(0xffcd5e) },
       },
       vertexShader: TRAIL_VERTEX_SHADER,
       fragmentShader: TRAIL_FRAGMENT_SHADER,
@@ -574,18 +774,21 @@ export class WishSystem {
     trailPoints.frustumCulled = false;
 
     this.stage.scene.add(headMesh, haloSprite, light, trailPoints);
-    this.effects.spawnBurst(startPos, 0xffe084, 24, 1.25);
+    this.effects.spawnBurst(startPos, 0xffe288, isOrb ? 36 : 24, isOrb ? 1.55 : 1.25);
 
     this.activeComets.push({
-      wish,
-      slot,
+      kind: opts.kind,
+      wish: opts.wish,
+      sharedPayload: opts.sharedPayload,
+      slot: opts.slot,
       elapsed: 0,
-      duration: COMET_FLIGHT_DURATION,
-      startAngle,
-      startRadius,
-      startY,
-      spinTurns,
+      duration: opts.duration,
+      startAngle: opts.startAngle,
+      startRadius: opts.startRadius,
+      startY: opts.startY,
+      spinTurns: opts.spinTurns,
       sparkAccum: 0,
+      trailLen,
       headMesh,
       headMat,
       haloSprite,
@@ -599,8 +802,51 @@ export class WishSystem {
       trailAlphas,
       history,
     });
+  }
+
+  /** Launches a radiant HDR golden comet spiraling up the tree and landing as a permanent star charm. */
+  public launchWish(text: string, from?: string): WishItem {
+    const wish = this.createWishItem(text, from);
+    const slot = this.allocateWishSlot();
+    const targetWorld = this.getSlotWorldPosition(slot, this.tempVecA);
+    const targetAngle = Math.atan2(targetWorld.z, targetWorld.x);
+    const spinTurns = 1.35;
+
+    this.spawnCometEntity({
+      kind: 'wish',
+      wish,
+      slot,
+      startAngle: targetAngle - Math.PI * 2 * spinTurns,
+      startRadius: 2.15,
+      startY: 0.58,
+      spinTurns,
+      duration: COMET_FLIGHT_DURATION,
+    });
 
     return wish;
+  }
+
+  /**
+   * Plays the grand Shared Holiday Card arrival: launches a radiant golden Wish Orb
+   * from the plinth (Y=0.58) spiraling straight up into the Starburst Crown (~Y=4.95/6.85)
+   * over ~2.3s, detonating into a golden supernova + canopy sparkle wave, perching a permanent
+   * star-charm, and firing `callbacks.onSharedWishArrived(payload)`.
+   */
+  public playSharedWishArrival(payload: SharedCardPayload): void {
+    const wish = this.createWishItem(payload.wish, payload.from);
+    const slot = this.allocateWishSlot();
+
+    this.spawnCometEntity({
+      kind: 'shared-orb',
+      wish,
+      sharedPayload: payload,
+      slot,
+      startAngle: Math.PI * 0.45,
+      startRadius: 1.95,
+      startY: 0.58,
+      spinTurns: 1.75,
+      duration: SHARED_ORB_DURATION,
+    });
   }
 
   private disposeComet(comet: ActiveComet): void {
@@ -619,7 +865,7 @@ export class WishSystem {
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    // 1. Update permanent landed Wish Star charms (gentle twinkle + hover/bounce scale)
+    // 1. Update permanent landed Wish Star charms
     for (const charm of this.landedCharms) {
       const targetScale = charm.baseScale * charm.hoverScale * charm.bounceScale;
       const nextScale =
@@ -627,89 +873,119 @@ export class WishSystem {
       charm.mesh.scale.setScalar(nextScale);
 
       const twinkle = 0.14 * Math.sin(elapsed * 3.1 + charm.twinklePhase);
-      charm.material.emissiveIntensity = 0.45 + twinkle + (charm.hoverScale > 1.05 ? 0.55 : 0);
+      charm.material.emissiveIntensity =
+        0.45 + twinkle + (charm.hoverScale > 1.05 ? 0.55 : 0);
       charm.mesh.rotation.z = Math.sin(elapsed * 1.9 + charm.twinklePhase) * 0.08;
     }
 
-    // 2. Advance active Wish Comets along curving helical ascent toward live perch slots
+    // 2. Advance active Wish Comets & Shared Holiday Wish Orbs
     for (let i = this.activeComets.length - 1; i >= 0; i--) {
       const c = this.activeComets[i];
       c.elapsed += dt;
       const rawT = THREE.MathUtils.clamp(c.elapsed / c.duration, 0, 1);
-      // Smooth couture ease-in-out quintic curve
       const t =
         rawT < 0.5
           ? 4 * rawT * rawT * rawT
           : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
 
-      // Re-sample live world position of target slot so landing stays pinpoint even mid-bloom!
-      const targetWorld = this.getSlotWorldPosition(c.slot, this.tempVecB);
-      const targetRadius = Math.hypot(targetWorld.x, targetWorld.z);
-      const targetAngle = Math.atan2(targetWorld.z, targetWorld.x);
+      let px = 0;
+      let py = 0;
+      let pz = 0;
 
-      // Compute graceful spiral trajectory converging seamlessly onto targetWorld at t=1
-      const totalSweep = Math.PI * 2 * c.spinTurns;
-      const angleDiff = targetAngle - c.startAngle;
-      const alignedTurns = Math.round((totalSweep - angleDiff) / (Math.PI * 2));
-      const endAngle = targetAngle + alignedTurns * Math.PI * 2;
+      if (c.kind === 'shared-orb') {
+        // Grand helical ascent from plinth (Y=0.58) straight into the Starburst Crown!
+        const crownY = this.tree.getCrownHeight() + 0.52;
+        const endAngle = c.startAngle + Math.PI * 2 * c.spinTurns;
+        const angle = THREE.MathUtils.lerp(c.startAngle, endAngle, t);
+        const radius =
+          THREE.MathUtils.lerp(c.startRadius, 0.0, Math.pow(t, 0.88)) +
+          Math.sin(t * Math.PI) * 0.52;
+        py = THREE.MathUtils.lerp(c.startY, crownY, t) + Math.sin(t * Math.PI) * 0.24;
+        const lock = THREE.MathUtils.smoothstep(t, 0.85, 1.0);
+        px = THREE.MathUtils.lerp(Math.cos(angle) * radius, 0, lock);
+        pz = THREE.MathUtils.lerp(Math.sin(angle) * radius, 0, lock);
+        this.tempVecB.set(0, crownY, 0);
+      } else {
+        const targetWorld = this.getSlotWorldPosition(c.slot, this.tempVecB);
+        const targetRadius = Math.hypot(targetWorld.x, targetWorld.z);
+        const targetAngle = Math.atan2(targetWorld.z, targetWorld.x);
 
-      const angle = THREE.MathUtils.lerp(c.startAngle, endAngle, t);
-      const bulge = Math.sin(t * Math.PI) * 0.68;
-      const radius = THREE.MathUtils.lerp(c.startRadius, targetRadius, t) + bulge;
-      const y = THREE.MathUtils.lerp(c.startY, targetWorld.y, t) + Math.sin(t * Math.PI) * 0.35;
+        const totalSweep = Math.PI * 2 * c.spinTurns;
+        const angleDiff = targetAngle - c.startAngle;
+        const alignedTurns = Math.round((totalSweep - angleDiff) / (Math.PI * 2));
+        const endAngle = targetAngle + alignedTurns * Math.PI * 2;
 
-      const spiralX = Math.cos(angle) * radius;
-      const spiralZ = Math.sin(angle) * radius;
+        const angle = THREE.MathUtils.lerp(c.startAngle, endAngle, t);
+        const bulge = Math.sin(t * Math.PI) * 0.68;
+        const radius = THREE.MathUtils.lerp(c.startRadius, targetRadius, t) + bulge;
+        const y = THREE.MathUtils.lerp(c.startY, targetWorld.y, t) + Math.sin(t * Math.PI) * 0.35;
 
-      // Final blend into exact targetWorld during last 18% for crisp magnetic lock-in
-      const lock = THREE.MathUtils.smoothstep(t, 0.82, 1.0);
-      const px = THREE.MathUtils.lerp(spiralX, targetWorld.x, lock);
-      const py = THREE.MathUtils.lerp(y, targetWorld.y, lock);
-      const pz = THREE.MathUtils.lerp(spiralZ, targetWorld.z, lock);
+        const lock = THREE.MathUtils.smoothstep(t, 0.82, 1.0);
+        px = THREE.MathUtils.lerp(Math.cos(angle) * radius, targetWorld.x, lock);
+        py = THREE.MathUtils.lerp(y, targetWorld.y, lock);
+        pz = THREE.MathUtils.lerp(Math.sin(angle) * radius, targetWorld.z, lock);
+      }
 
       c.headMesh.position.set(px, py, pz);
       c.headMesh.rotation.y += dt * 7.5;
       c.headMesh.rotation.z += dt * 4.2;
       c.haloSprite.position.set(px, py, pz);
-      const haloPulse = 0.64 + 0.16 * Math.sin(elapsed * 18.0);
+      const baseHalo = c.kind === 'shared-orb' ? 0.92 : 0.62;
+      const haloPulse = baseHalo + 0.18 * Math.sin(elapsed * 18.0);
       c.haloSprite.scale.set(haloPulse, haloPulse, 1);
       c.light.position.set(px, py, pz);
       c.trailMat.uniforms.uPixelRatio.value = dpr;
 
-      // Shift trail ribbon history and write fresh head point
-      for (let k = TRAIL_POINTS - 1; k > 0; k--) {
+      for (let k = c.trailLen - 1; k > 0; k--) {
         c.history[k].copy(c.history[k - 1]);
       }
       c.history[0].set(px, py, pz);
 
-      for (let k = 0; k < TRAIL_POINTS; k++) {
+      for (let k = 0; k < c.trailLen; k++) {
         const pt = c.history[k];
-        const scatter = (k / TRAIL_POINTS) * 0.04;
+        const scatter = (k / c.trailLen) * 0.045;
         c.trailPositions[k * 3] = pt.x + Math.sin(elapsed * 11 + k * 1.7) * scatter;
         c.trailPositions[k * 3 + 1] = pt.y + Math.cos(elapsed * 9 + k * 1.3) * scatter;
         c.trailPositions[k * 3 + 2] = pt.z + Math.sin(elapsed * 13 + k * 2.1) * scatter;
       }
       (c.trailGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
 
-      // Shed delicate stardust sparks along flight path
       c.sparkAccum += dt;
-      if (c.sparkAccum >= 0.085 && rawT < 0.92) {
+      if (c.sparkAccum >= (c.kind === 'shared-orb' ? 0.055 : 0.085) && rawT < 0.94) {
         c.sparkAccum = 0;
         this.tempVecA.set(px, py, pz);
-        this.effects.spawnBurst(this.tempVecA, 0xffe288, 5, 0.55);
+        this.effects.spawnBurst(this.tempVecA, 0xffe288, c.kind === 'shared-orb' ? 8 : 5, 0.65);
       }
 
-      // Comet Arrival!
+      // Arrival Climax!
       if (rawT >= 1) {
         this.mountPermanentStarCharm(c.wish, c.slot, true);
-        this.effects.spawnBurst(targetWorld, 0xffe484, 52, 2.05);
-        this.effects.triggerSparkleWave();
-        this.stage.pulseCoreLight(0.85);
 
-        const landedWish = c.wish;
-        this.disposeComet(c);
-        this.activeComets.splice(i, 1);
-        this.callbacks.onWishLanded?.(landedWish);
+        if (c.kind === 'shared-orb') {
+          // Golden Supernova at the Starburst Crown!
+          this.effects.spawnBurst(this.tempVecB, 0xfff2ba, 72, 2.8);
+          this.effects.spawnBurst(this.tempVecB, 0xffcc52, 48, 2.0);
+          this.effects.spawnBurst(this.tempVecB, 0xffffff, 28, 3.4);
+          this.tree.pulseTopper(0.85);
+          this.stage.pulseCoreLight(0.95);
+          this.effects.triggerSparkleWave();
+
+          const payload = c.sharedPayload;
+          this.disposeComet(c);
+          this.activeComets.splice(i, 1);
+          if (payload) {
+            this.callbacks.onSharedWishArrived?.(payload);
+          }
+        } else {
+          this.effects.spawnBurst(this.tempVecB, 0xffe484, 52, 2.05);
+          this.effects.triggerSparkleWave();
+          this.stage.pulseCoreLight(0.85);
+
+          const landedWish = c.wish;
+          this.disposeComet(c);
+          this.activeComets.splice(i, 1);
+          this.callbacks.onWishLanded?.(landedWish);
+        }
       }
     }
   }
@@ -725,6 +1001,12 @@ export class WishSystem {
     dom.removeEventListener('pointerleave', this.onPointerLeaveBound);
     dom.style.cursor = '';
 
+    if (this.draggingWindupKey) {
+      this.draggingWindupKey = false;
+      this.tree.setWindDragging(false);
+      this.stage.setControlsEnabled(true);
+    }
+
     for (const comet of this.activeComets) {
       this.disposeComet(comet);
     }
@@ -739,6 +1021,7 @@ export class WishSystem {
     this.landedCharmMeshes.length = 0;
 
     this.fallbackStarGeo.dispose();
+    this.sharedOrbGeo.dispose();
     this.haloTexture.dispose();
   }
 }

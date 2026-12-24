@@ -3,20 +3,27 @@ import { PALETTES, PALETTE_LIST } from '../palettes';
 import type {
   AppState,
   CameraPresetId,
+  GiftRevealData,
   PaletteId,
   SnowLevel,
   WishItem,
 } from '../types';
 import {
   ASTROLABE_LOADER_SVG,
+  CAMERA_CARD_SVG,
+  CHECK_STAR_SVG,
   CLOSE_SVG,
+  CRYSTAL_BADGE_SVG,
+  GIFT_EMBLEM_SVG,
   MUSIC_BOX_SVG,
   ORBIT_SVG,
   SEND_COMET_SVG,
+  SHARE_LINK_SVG,
   SNOW_BLIZZARD_SVG,
   SNOW_GENTLE_SVG,
   SNOW_OFF_SVG,
   SPARKLE_WAVE_SVG,
+  SWATCH_BEZEL_SVG,
   TOAST_STAR_SVG,
   VOLUME_MUTED_SVG,
   VOLUME_ON_SVG,
@@ -27,6 +34,8 @@ import {
   ZEN_SHOW_SVG,
 } from './icons';
 
+export type InteractiveHoverKind = 'ornament' | 'windup' | 'gift' | null;
+
 export interface HUDOptions {
   initialState: AppState;
   onToggleBloom: () => void;
@@ -36,7 +45,12 @@ export interface HUDOptions {
   onToggleAutoRotate: () => void;
   onToggleMusic: () => void;
   onToggleMute: () => void;
-  onLaunchWish: (text: string) => void;
+  onLaunchWish: (text: string, from?: string) => void;
+  onCopyShareLink: (text: string, from?: string) => void;
+  onSaveCard: () => void;
+  onDismissGiftReveal: () => void;
+  onGiftCta: (reveal: GiftRevealData) => void;
+  onDismissSharedCard: () => void;
   onSparkleWave: () => void;
 }
 
@@ -47,6 +61,8 @@ export interface LuxuryHUDController {
   showToast(message: string): void;
   addWishToFeed(wish: WishItem): void;
   setOrnamentHover(hovering: boolean): void;
+  setInteractiveHover(kind: InteractiveHoverKind, label?: string): void;
+  triggerShutterFlash(): void;
   dispose(): void;
 }
 
@@ -94,9 +110,17 @@ const SNOW_META: Record<
   },
 };
 
-const WISH_MAX_LENGTH = 60;
+const DEFAULT_HOVER_CUES: Record<'windup' | 'gift', string> = {
+  windup: 'Drag or click key to wind clockwork',
+  gift: 'Click gift to unwrap atelier surprise',
+};
+
+const WISH_MAX_LENGTH = 64;
+const FROM_MAX_LENGTH = 28;
 const TOAST_DURATION_MS = 3400;
 const WHISPER_DURATION_MS = 10000;
+const SHARE_COPIED_DURATION_MS = 2400;
+const WIND_TENSION_THRESHOLD = 0.08;
 
 function hexToRgbTriplet(hex: string): string {
   const clean = hex.replace('#', '').trim();
@@ -139,6 +163,13 @@ function createEl<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+function blurIfInside(container: HTMLElement): void {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && container.contains(active)) {
+    active.blur();
+  }
+}
+
 function dedupeWishes(wishes: readonly WishItem[]): WishItem[] {
   const seen = new Set<string>();
   const ordered: WishItem[] = [];
@@ -176,6 +207,9 @@ export function createLuxuryHUD(
   let badgePopTimer: number | null = null;
   let shakeTimer: number | null = null;
   let focusTimer: number | null = null;
+  let shareCopiedTimer: number | null = null;
+  let shutterTimer: number | null = null;
+  let secretUnlockTimer: number | null = null;
 
   const listen = <T extends EventTarget>(
     target: T,
@@ -189,13 +223,21 @@ export function createLuxuryHUD(
 
   root.replaceChildren();
   root.classList.add('hud-root');
-  root.classList.remove('is-zen', 'is-wish-open');
+  root.classList.remove(
+    'is-zen',
+    'is-wish-open',
+    'is-reveal-open',
+    'is-hover-cue',
+  );
 
   // ---------------------------------------------------------------------------
-  // 0. Subtle Atmospheric Vignette & Grain Layer
+  // 0. Seamless Edge Vignette & Keepsake Shutter Flash Layer
   // ---------------------------------------------------------------------------
   const atmosphereEl = createEl('div', 'hud-atmosphere');
   atmosphereEl.setAttribute('aria-hidden', 'true');
+
+  const shutterFlashEl = createEl('div', 'hud-shutter-flash');
+  shutterFlashEl.setAttribute('aria-hidden', 'true');
 
   // ---------------------------------------------------------------------------
   // 1. Luxury Astrolabe Loading Curtain
@@ -254,6 +296,8 @@ export function createLuxuryHUD(
   const titleEl = createEl('h1', 'hud-title');
   titleEl.textContent = "L'Arbre Astral";
 
+  const mastheadPillsEl = createEl('div', 'hud-masthead-pills');
+
   const modePillEl = createEl('div', 'hud-mode-pill');
   modePillEl.setAttribute('role', 'status');
   modePillEl.setAttribute('aria-live', 'polite');
@@ -261,7 +305,16 @@ export function createLuxuryHUD(
   const modeTextEl = createEl('span', 'hud-mode-text');
   modePillEl.append(modeDotEl, modeTextEl);
 
-  mastheadEl.append(eyebrowEl, titleEl, modePillEl);
+  const crystalPillEl = createEl('div', 'hud-crystal-pill');
+  crystalPillEl.setAttribute('aria-hidden', 'true');
+  const crystalIconSlot = createEl('span', 'icon-slot');
+  crystalIconSlot.innerHTML = CRYSTAL_BADGE_SVG;
+  const crystalTextEl = createEl('span');
+  crystalTextEl.textContent = 'Spun Crystal';
+  crystalPillEl.append(crystalIconSlot, crystalTextEl);
+
+  mastheadPillsEl.append(modePillEl, crystalPillEl);
+  mastheadEl.append(eyebrowEl, titleEl, mastheadPillsEl);
 
   // --- Top-Right Discreet Salon Controls ---
   const salonEl = createEl('nav', 'hud-salon-controls hud-glass');
@@ -294,6 +347,12 @@ export function createLuxuryHUD(
   const salonDivider2 = createEl('span', 'hud-salon-divider');
   salonDivider2.setAttribute('aria-hidden', 'true');
 
+  const saveCardBtn = createEl('button', 'salon-btn salon-btn-save');
+  saveCardBtn.type = 'button';
+  saveCardBtn.innerHTML = CAMERA_CARD_SVG;
+  saveCardBtn.dataset.tooltip = 'Save Card';
+  saveCardBtn.setAttribute('aria-label', 'Save editorial keepsake card');
+
   const zenBtn = createEl('button', 'salon-btn salon-btn-zen');
   zenBtn.type = 'button';
   zenBtn.innerHTML = ZEN_HIDE_SVG;
@@ -307,11 +366,23 @@ export function createLuxuryHUD(
     snowBtn,
     orbitBtn,
     salonDivider2,
+    saveCardBtn,
     zenBtn,
   );
 
-  // --- Minimal Zen Mode Restore Button ---
-  const zenRestoreBtn = createEl('button', 'hud-zen-restore');
+  // --- Minimal Zen Mode Floating Bar (Save Card + Restore Salon) ---
+  const zenBarEl = createEl('div', 'hud-zen-bar');
+
+  const zenSaveBtn = createEl('button', 'hud-zen-pill');
+  zenSaveBtn.type = 'button';
+  zenSaveBtn.setAttribute('aria-label', 'Save editorial keepsake card');
+  const zenSaveIcon = createEl('span', 'icon-slot');
+  zenSaveIcon.innerHTML = CAMERA_CARD_SVG;
+  const zenSaveText = createEl('span');
+  zenSaveText.textContent = 'Save Card';
+  zenSaveBtn.append(zenSaveIcon, zenSaveText);
+
+  const zenRestoreBtn = createEl('button', 'hud-zen-pill');
   zenRestoreBtn.type = 'button';
   zenRestoreBtn.setAttribute('aria-label', 'Restore salon controls');
   const zenRestoreIcon = createEl('span', 'icon-slot');
@@ -322,6 +393,8 @@ export function createLuxuryHUD(
   zenRestoreKbd.textContent = 'H';
   zenRestoreBtn.append(zenRestoreIcon, zenRestoreText, zenRestoreKbd);
 
+  zenBarEl.append(zenSaveBtn, zenRestoreBtn);
+
   // --- Top-Center Floating Editorial Toast ---
   const toastEl = createEl('div', 'hud-toast');
   toastEl.setAttribute('role', 'status');
@@ -331,10 +404,79 @@ export function createLuxuryHUD(
   const toastMsgEl = createEl('span', 'hud-toast-message');
   toastEl.append(toastStarWrap, toastMsgEl);
 
-  // --- Whisper Hint ---
+  // --- Whisper Hint & Delicate Interactive Hover Cue ---
   const whisperEl = createEl('div', 'hud-whisper');
   whisperEl.textContent =
     'Click ornaments to chime · Drag to orbit · Space to unfold';
+
+  const hoverCueEl = createEl('div', 'hud-hover-cue');
+  hoverCueEl.setAttribute('aria-hidden', 'true');
+
+  // --- Friend Greeting Reveal Card (state.sharedCard) ---
+  const sharedCardEl = createEl('aside', 'hud-reveal-card hud-shared-card hud-glass');
+  sharedCardEl.setAttribute('role', 'dialog');
+  sharedCardEl.setAttribute('aria-label', 'Shared holiday wish card');
+  sharedCardEl.setAttribute('aria-hidden', 'true');
+
+  const sharedCloseBtn = createEl('button', 'reveal-card-close');
+  sharedCloseBtn.type = 'button';
+  sharedCloseBtn.innerHTML = CLOSE_SVG;
+  sharedCloseBtn.setAttribute('aria-label', 'Dismiss holiday wish card');
+
+  const sharedEyebrowEl = createEl('p', 'reveal-eyebrow');
+  const sharedQuoteEl = createEl('blockquote', 'reveal-quote');
+  const sharedRuleEl = createEl('div', 'reveal-hairline');
+  sharedRuleEl.setAttribute('aria-hidden', 'true');
+
+  const sharedActionsEl = createEl('div', 'reveal-actions');
+  const sharedUnfoldBtn = createEl('button', 'reveal-btn-primary');
+  sharedUnfoldBtn.type = 'button';
+  sharedUnfoldBtn.textContent = 'Unfold the Clockwork';
+
+  const sharedSendBtn = createEl('button', 'reveal-btn-secondary');
+  sharedSendBtn.type = 'button';
+  sharedSendBtn.textContent = 'Send Your Own Wish';
+
+  sharedActionsEl.append(sharedUnfoldBtn, sharedSendBtn);
+  sharedCardEl.append(
+    sharedCloseBtn,
+    sharedEyebrowEl,
+    sharedQuoteEl,
+    sharedRuleEl,
+    sharedActionsEl,
+  );
+
+  // --- Atelier Gift Unwrapping Surprise Modal (state.activeGiftReveal) ---
+  const giftCardEl = createEl('aside', 'hud-reveal-card hud-gift-card hud-glass');
+  giftCardEl.setAttribute('role', 'dialog');
+  giftCardEl.setAttribute('aria-label', 'Atelier gift surprise');
+  giftCardEl.setAttribute('aria-hidden', 'true');
+
+  const giftCloseBtn = createEl('button', 'reveal-card-close');
+  giftCloseBtn.type = 'button';
+  giftCloseBtn.innerHTML = CLOSE_SVG;
+  giftCloseBtn.setAttribute('aria-label', 'Close gift reveal');
+
+  const giftEmblemEl = createEl('div', 'reveal-emblem');
+  giftEmblemEl.innerHTML = GIFT_EMBLEM_SVG;
+
+  const giftEyebrowEl = createEl('p', 'reveal-eyebrow');
+  const giftTitleEl = createEl('h2', 'reveal-title');
+  const giftBodyEl = createEl('p', 'reveal-body');
+
+  const giftActionsEl = createEl('div', 'reveal-actions');
+  const giftCtaBtn = createEl('button', 'reveal-btn-primary');
+  giftCtaBtn.type = 'button';
+  giftActionsEl.append(giftCtaBtn);
+
+  giftCardEl.append(
+    giftCloseBtn,
+    giftEmblemEl,
+    giftEyebrowEl,
+    giftTitleEl,
+    giftBodyEl,
+    giftActionsEl,
+  );
 
   // --- Bottom-Center Floating Horology Dock + Wish Drawer ---
   const dockWrapEl = createEl('div', 'hud-dock-wrap');
@@ -349,7 +491,7 @@ export function createLuxuryHUD(
   const wishTitleEl = createEl('h2', 'wish-drawer-title');
   wishTitleEl.textContent = 'Cast a Celestial Wish';
   const wishSubEl = createEl('p', 'wish-drawer-sub');
-  wishSubEl.textContent = 'Release a shooting star to nest within the canopy';
+  wishSubEl.textContent = 'Release a comet into the canopy or send a holiday card link';
   wishTitleWrap.append(wishTitleEl, wishSubEl);
 
   const wishCloseBtn = createEl('button', 'wish-close-btn');
@@ -360,6 +502,7 @@ export function createLuxuryHUD(
   wishHeadEl.append(wishTitleWrap, wishCloseBtn);
 
   const wishFormEl = createEl('form', 'wish-form');
+
   const wishInputWrap = createEl('div', 'wish-input-wrap');
   const wishInputEl = createEl('input', 'wish-input');
   wishInputEl.type = 'text';
@@ -373,6 +516,16 @@ export function createLuxuryHUD(
   wishCharCountEl.textContent = `0/${WISH_MAX_LENGTH}`;
   wishInputWrap.append(wishInputEl, wishCharCountEl);
 
+  const fromInputEl = createEl('input', 'wish-input wish-input-from');
+  fromInputEl.type = 'text';
+  fromInputEl.maxLength = FROM_MAX_LENGTH;
+  fromInputEl.autocomplete = 'off';
+  fromInputEl.spellcheck = false;
+  fromInputEl.placeholder = 'From (optional)';
+  fromInputEl.setAttribute('aria-label', 'Sender name (optional)');
+
+  const wishFormActions = createEl('div', 'wish-form-actions');
+
   const wishSubmitBtn = createEl('button', 'wish-submit-btn');
   wishSubmitBtn.type = 'submit';
   const wishSubmitIcon = createEl('span', 'icon-slot');
@@ -381,7 +534,16 @@ export function createLuxuryHUD(
   wishSubmitText.textContent = 'Release Comet';
   wishSubmitBtn.append(wishSubmitIcon, wishSubmitText);
 
-  wishFormEl.append(wishInputWrap, wishSubmitBtn);
+  const wishShareBtn = createEl('button', 'wish-share-btn');
+  wishShareBtn.type = 'button';
+  const wishShareIcon = createEl('span', 'icon-slot');
+  wishShareIcon.innerHTML = SHARE_LINK_SVG;
+  const wishShareText = createEl('span');
+  wishShareText.textContent = 'Copy Shareable Card Link';
+  wishShareBtn.append(wishShareIcon, wishShareText);
+
+  wishFormActions.append(wishSubmitBtn, wishShareBtn);
+  wishFormEl.append(wishInputWrap, fromInputEl, wishFormActions);
 
   const wishPresetsEl = createEl('div', 'wish-presets');
   for (const presetText of WISH_PRESETS) {
@@ -389,7 +551,8 @@ export function createLuxuryHUD(
     chip.type = 'button';
     chip.textContent = presetText;
     listen(chip, 'click', () => {
-      options.onLaunchWish(presetText);
+      const from = fromInputEl.value.trim() || undefined;
+      options.onLaunchWish(presetText, from);
     });
     wishPresetsEl.append(chip);
   }
@@ -429,14 +592,19 @@ export function createLuxuryHUD(
   const dockDivider1 = createEl('span', 'hud-dock-divider');
   dockDivider1.setAttribute('aria-hidden', 'true');
 
-  // 4 Jewel-Cut Palette Swatches
+  // Jewel-Cut Palette Swatches (4 core + 5th secret couture unlockable)
   const paletteGroupEl = createEl('div', 'palette-group');
   paletteGroupEl.setAttribute('role', 'radiogroup');
   paletteGroupEl.setAttribute('aria-label', 'Color palettes');
 
   const swatchButtons = new Map<PaletteId, HTMLButtonElement>();
+  const secretSwatchSlots: HTMLDivElement[] = [];
+
   for (const palette of PALETTE_LIST) {
-    const slot = createEl('div', 'swatch-slot');
+    const slot = createEl(
+      'div',
+      palette.secret ? 'swatch-slot is-secret' : 'swatch-slot',
+    );
 
     const btn = createEl('button', 'swatch-btn');
     btn.type = 'button';
@@ -445,14 +613,19 @@ export function createLuxuryHUD(
     btn.style.setProperty('--swatch-c1', palette.swatchColors[0]);
     btn.style.setProperty('--swatch-c2', palette.swatchColors[1]);
     btn.style.setProperty('--swatch-c3', palette.swatchColors[2]);
-    btn.style.setProperty('--swatch-accent', palette.accentHex);
 
-    const ring = createEl('span', 'swatch-ring');
+    const bezel = createEl('span', 'icon-slot');
+    bezel.innerHTML = SWATCH_BEZEL_SVG;
     const gem = createEl('span', 'swatch-gem');
-    btn.append(ring, gem);
+    btn.append(bezel, gem);
 
     const tooltip = createEl('div', 'swatch-tooltip');
     tooltip.setAttribute('aria-hidden', 'true');
+    if (palette.secret) {
+      const tipEyebrow = createEl('span', 'swatch-tooltip-eyebrow');
+      tipEyebrow.textContent = 'Édition Secrète';
+      tooltip.append(tipEyebrow);
+    }
     const tipName = createEl('span', 'swatch-tooltip-name');
     tipName.textContent = palette.name;
     const tipSub = createEl('span', 'swatch-tooltip-sub');
@@ -466,6 +639,9 @@ export function createLuxuryHUD(
     slot.append(btn, tooltip);
     paletteGroupEl.append(slot);
     swatchButtons.set(palette.id, btn);
+    if (palette.secret) {
+      secretSwatchSlots.push(slot);
+    }
   }
 
   const dockDivider2 = createEl('span', 'hud-dock-divider');
@@ -536,15 +712,24 @@ export function createLuxuryHUD(
     salonEl,
     toastEl,
     whisperEl,
+    hoverCueEl,
+    sharedCardEl,
+    giftCardEl,
     dockWrapEl,
     camerasEl,
   );
 
-  root.append(atmosphereEl, shellEl, zenRestoreBtn, loaderEl);
+  root.append(atmosphereEl, shellEl, zenBarEl, loaderEl, shutterFlashEl);
 
   // ---------------------------------------------------------------------------
   // Render Helpers
   // ---------------------------------------------------------------------------
+
+  const syncRevealBodyClass = (): void => {
+    const hasReveal =
+      state.activeGiftReveal !== null || state.sharedCard !== null;
+    root.classList.toggle('is-reveal-open', hasReveal);
+  };
 
   const applyPaletteTheme = (paletteId: PaletteId): void => {
     const config = PALETTES[paletteId];
@@ -562,14 +747,65 @@ export function createLuxuryHUD(
     }
   };
 
+  const renderSecretPaletteVisibility = (justUnlocked: boolean): void => {
+    for (const slot of secretSwatchSlots) {
+      slot.classList.toggle('is-unlocked', state.secretPaletteUnlocked);
+      if (justUnlocked && state.secretPaletteUnlocked) {
+        slot.classList.remove('is-just-unlocked');
+        void slot.offsetWidth;
+        slot.classList.add('is-just-unlocked');
+      }
+    }
+    if (justUnlocked && state.secretPaletteUnlocked) {
+      if (secretUnlockTimer !== null) {
+        window.clearTimeout(secretUnlockTimer);
+      }
+      secretUnlockTimer = window.setTimeout(() => {
+        for (const slot of secretSwatchSlots) {
+          slot.classList.remove('is-just-unlocked');
+        }
+        secretUnlockTimer = null;
+      }, 820);
+    }
+  };
+
+  const renderModePill = (): void => {
+    const open = state.bloomOpen;
+    const tension = Number.isFinite(state.windTension)
+      ? Math.max(0, Math.min(1, state.windTension))
+      : 0;
+    const isWound = tension > WIND_TENSION_THRESHOLD;
+
+    modePillEl.style.setProperty('--wind-tension', tension.toFixed(3));
+    modePillEl.classList.toggle('is-bloom', open);
+    modePillEl.classList.toggle('is-wound', isWound);
+
+    if (isWound) {
+      modeTextEl.textContent = 'WOUND · CLOCKWORK';
+    } else {
+      modeTextEl.textContent = open ? 'CLOCKWORK BLOOM' : 'GALA SILHOUETTE';
+    }
+  };
+
+  const renderCrystalFinish = (): void => {
+    crystalPillEl.classList.toggle('is-active', state.crystalFinish);
+    crystalPillEl.setAttribute('aria-hidden', String(!state.crystalFinish));
+  };
+
+  const syncSharedCardPrimaryCta = (): void => {
+    sharedUnfoldBtn.textContent = state.bloomOpen
+      ? 'Admire the Clockwork'
+      : 'Unfold the Clockwork';
+  };
+
   const renderBloom = (animatePulse = false): void => {
     const open = state.bloomOpen;
     windupBtn.classList.toggle('is-bloom', open);
     windupBtn.setAttribute('aria-pressed', String(open));
     windupLabelEl.textContent = open ? 'Close Canopy' : 'Unfold Clockwork';
 
-    modePillEl.classList.toggle('is-bloom', open);
-    modeTextEl.textContent = open ? 'CLOCKWORK BLOOM' : 'GALA SILHOUETTE';
+    renderModePill();
+    syncSharedCardPrimaryCta();
 
     if (animatePulse) {
       windupBtn.classList.remove('is-pulsing');
@@ -626,6 +862,52 @@ export function createLuxuryHUD(
       : 'Auto-Orbit: Paused';
   };
 
+  const renderSharedCard = (): void => {
+    const payload = state.sharedCard;
+    const isOpen = payload !== null;
+    if (payload) {
+      const fromClean = payload.from?.trim();
+      sharedEyebrowEl.textContent = fromClean
+        ? `A HOLIDAY WISH FROM ${fromClean}`
+        : 'A HOLIDAY WISH FOR YOU';
+      sharedQuoteEl.textContent = `“${payload.wish.trim()}”`;
+      syncSharedCardPrimaryCta();
+    } else {
+      blurIfInside(sharedCardEl);
+    }
+    sharedCardEl.classList.toggle('is-open', isOpen);
+    sharedCardEl.setAttribute('aria-hidden', String(!isOpen));
+    if (isOpen && wishDrawerOpen) {
+      setWishDrawerOpen(false);
+    }
+    syncRevealBodyClass();
+  };
+
+  const renderGiftReveal = (): void => {
+    const reveal = state.activeGiftReveal;
+    const isOpen = reveal !== null;
+    if (reveal) {
+      giftCardEl.dataset.giftKind = reveal.kind;
+      giftEyebrowEl.textContent = reveal.eyebrow;
+      giftTitleEl.textContent = reveal.title;
+      giftBodyEl.textContent = reveal.body;
+      if (reveal.ctaLabel) {
+        giftCtaBtn.textContent = reveal.ctaLabel;
+        giftActionsEl.hidden = false;
+      } else {
+        giftActionsEl.hidden = true;
+      }
+    } else {
+      blurIfInside(giftCardEl);
+    }
+    giftCardEl.classList.toggle('is-open', isOpen);
+    giftCardEl.setAttribute('aria-hidden', String(!isOpen));
+    if (isOpen && wishDrawerOpen) {
+      setWishDrawerOpen(false);
+    }
+    syncRevealBodyClass();
+  };
+
   const renderWishes = (popBadge = false): void => {
     const count = state.wishes.length;
     wishBadgeEl.textContent = String(count);
@@ -657,15 +939,22 @@ export function createLuxuryHUD(
     for (const wish of state.wishes) {
       const pill = createEl('div', 'wish-pill');
       pill.setAttribute('role', 'listitem');
-      pill.title = wish.text;
+      pill.title = wish.from ? `${wish.text} — ${wish.from}` : wish.text;
 
       const star = createEl('span', 'icon-slot');
       star.innerHTML = WISH_PILL_STAR_SVG;
 
       const textSpan = createEl('span', 'wish-pill-text');
       textSpan.textContent = wish.text;
-
       pill.append(star, textSpan);
+
+      const fromClean = wish.from?.trim();
+      if (fromClean) {
+        const fromSpan = createEl('span', 'wish-pill-from');
+        fromSpan.textContent = `— ${fromClean}`;
+        pill.append(fromSpan);
+      }
+
       fragment.append(pill);
     }
     wishFeedListEl.append(fragment);
@@ -673,6 +962,9 @@ export function createLuxuryHUD(
 
   const setWishDrawerOpen = (open: boolean): void => {
     wishDrawerOpen = open;
+    if (!open) {
+      blurIfInside(wishDrawerEl);
+    }
     root.classList.toggle('is-wish-open', open);
     wishDrawerEl.classList.toggle('is-open', open);
     wishDrawerEl.setAttribute('aria-hidden', String(!open));
@@ -683,6 +975,12 @@ export function createLuxuryHUD(
       focusTimer = null;
     }
     if (open) {
+      if (state.activeGiftReveal !== null) {
+        options.onDismissGiftReveal();
+      }
+      if (state.sharedCard !== null) {
+        options.onDismissSharedCard();
+      }
       dismissWhisper();
       focusTimer = window.setTimeout(() => {
         focusTimer = null;
@@ -737,11 +1035,39 @@ export function createLuxuryHUD(
     });
   };
 
+  const triggerWishInputShake = (): void => {
+    wishInputEl.classList.remove('is-shake');
+    void wishInputEl.offsetWidth;
+    wishInputEl.classList.add('is-shake');
+    if (shakeTimer !== null) {
+      window.clearTimeout(shakeTimer);
+    }
+    shakeTimer = window.setTimeout(() => {
+      wishInputEl.classList.remove('is-shake');
+      shakeTimer = null;
+    }, 360);
+    wishInputEl.focus();
+  };
+
+  const setShareCopiedFeedback = (): void => {
+    wishShareBtn.classList.add('is-copied');
+    wishShareIcon.innerHTML = CHECK_STAR_SVG;
+    wishShareText.textContent = 'Link Copied ✦';
+    if (shareCopiedTimer !== null) {
+      window.clearTimeout(shareCopiedTimer);
+    }
+    shareCopiedTimer = window.setTimeout(() => {
+      wishShareBtn.classList.remove('is-copied');
+      wishShareIcon.innerHTML = SHARE_LINK_SVG;
+      wishShareText.textContent = 'Copy Shareable Card Link';
+      shareCopiedTimer = null;
+    }, SHARE_COPIED_DURATION_MS);
+  };
+
   // ---------------------------------------------------------------------------
   // Wire UI Event Listeners & Design Spells
   // ---------------------------------------------------------------------------
 
-  // Magnetic specular light reflection tracking on Brass Wind-Up Key
   listen(windupBtn, 'pointermove', (event) => {
     const e = event as PointerEvent;
     const rect = windupBtn.getBoundingClientRect();
@@ -785,6 +1111,14 @@ export function createLuxuryHUD(
     options.onToggleAutoRotate();
   });
 
+  listen(saveCardBtn, 'click', () => {
+    options.onSaveCard();
+  });
+
+  listen(zenSaveBtn, 'click', () => {
+    options.onSaveCard();
+  });
+
   listen(zenBtn, 'click', () => {
     setZenMode(!zenMode);
   });
@@ -809,22 +1143,25 @@ export function createLuxuryHUD(
     event.preventDefault();
     const text = wishInputEl.value.trim();
     if (!text) {
-      wishInputEl.classList.remove('is-shake');
-      void wishInputEl.offsetWidth;
-      wishInputEl.classList.add('is-shake');
-      if (shakeTimer !== null) {
-        window.clearTimeout(shakeTimer);
-      }
-      shakeTimer = window.setTimeout(() => {
-        wishInputEl.classList.remove('is-shake');
-        shakeTimer = null;
-      }, 360);
-      wishInputEl.focus();
+      triggerWishInputShake();
       return;
     }
-    options.onLaunchWish(text);
+    const from = fromInputEl.value.trim() || undefined;
+    options.onLaunchWish(text, from);
     wishInputEl.value = '';
     wishCharCountEl.textContent = `0/${WISH_MAX_LENGTH}`;
+  });
+
+  listen(wishShareBtn, 'click', () => {
+    const typedText = wishInputEl.value.trim();
+    const fallbackWish = state.wishes[0];
+    const wishText = typedText || fallbackWish?.text || 'Wishing You Wonder & Light';
+    const from =
+      fromInputEl.value.trim() ||
+      (!typedText ? fallbackWish?.from?.trim() : '') ||
+      undefined;
+    options.onCopyShareLink(wishText, from);
+    setShareCopiedFeedback();
   });
 
   listen(shimmerBtn, 'click', () => {
@@ -841,7 +1178,35 @@ export function createLuxuryHUD(
     options.onSparkleWave();
   });
 
-  // Dismiss wish drawer when clicking outside the dock/drawer area
+  // Friend Greeting Reveal Card actions
+  listen(sharedCloseBtn, 'click', () => {
+    options.onDismissSharedCard();
+  });
+
+  listen(sharedUnfoldBtn, 'click', () => {
+    if (!state.bloomOpen) {
+      options.onToggleBloom();
+    }
+    options.onDismissSharedCard();
+  });
+
+  listen(sharedSendBtn, 'click', () => {
+    options.onDismissSharedCard();
+    setWishDrawerOpen(true);
+  });
+
+  // Atelier Gift Surprise Card actions
+  listen(giftCloseBtn, 'click', () => {
+    options.onDismissGiftReveal();
+  });
+
+  listen(giftCtaBtn, 'click', () => {
+    if (state.activeGiftReveal) {
+      options.onGiftCta(state.activeGiftReveal);
+    }
+  });
+
+  // Dismiss wish drawer when clicking outside the drawer/trigger area
   listen(document, 'pointerdown', (event) => {
     if (!wishDrawerOpen) {
       return;
@@ -861,7 +1226,13 @@ export function createLuxuryHUD(
     }
 
     if (e.key === 'Escape') {
-      if (wishDrawerOpen) {
+      if (state.activeGiftReveal !== null) {
+        e.preventDefault();
+        options.onDismissGiftReveal();
+      } else if (state.sharedCard !== null) {
+        e.preventDefault();
+        options.onDismissSharedCard();
+      } else if (wishDrawerOpen) {
         e.preventDefault();
         setWishDrawerOpen(false);
       } else if (zenMode) {
@@ -916,12 +1287,16 @@ export function createLuxuryHUD(
 
   // Initial synchronized paint
   applyPaletteTheme(state.palette);
+  renderSecretPaletteVisibility(false);
   renderBloom(false);
+  renderCrystalFinish();
   renderCamera();
   renderAudioControls();
   renderSnowControl();
   renderOrbitControl();
   renderWishes(false);
+  renderSharedCard();
+  renderGiftReveal();
 
   // ---------------------------------------------------------------------------
   // Public LuxuryHUDController API
@@ -953,6 +1328,7 @@ export function createLuxuryHUD(
       loaderTrack.setAttribute('aria-valuenow', '100');
       loaderPct.textContent = '100%';
       loaderEl.classList.add('is-hiding');
+      blurIfInside(loaderEl);
       loaderEl.setAttribute('aria-hidden', 'true');
       scheduleWhisperLifecycle();
     },
@@ -969,6 +1345,11 @@ export function createLuxuryHUD(
       const prevMusic = state.musicPlaying;
       const prevMuted = state.muted;
       const prevWishCount = state.wishes.length;
+      const prevSecret = state.secretPaletteUnlocked;
+      const prevCrystal = state.crystalFinish;
+      const prevTension = state.windTension;
+      const prevGiftReveal = state.activeGiftReveal;
+      const prevSharedCard = state.sharedCard;
 
       state = {
         ...state,
@@ -982,8 +1363,25 @@ export function createLuxuryHUD(
       if (partial.palette !== undefined && state.palette !== prevPalette) {
         applyPaletteTheme(state.palette);
       }
+      if (
+        partial.secretPaletteUnlocked !== undefined &&
+        state.secretPaletteUnlocked !== prevSecret
+      ) {
+        renderSecretPaletteVisibility(!prevSecret && state.secretPaletteUnlocked);
+      }
       if (partial.bloomOpen !== undefined && state.bloomOpen !== prevBloom) {
         renderBloom(true);
+      } else if (
+        partial.windTension !== undefined &&
+        state.windTension !== prevTension
+      ) {
+        renderModePill();
+      }
+      if (
+        partial.crystalFinish !== undefined &&
+        state.crystalFinish !== prevCrystal
+      ) {
+        renderCrystalFinish();
       }
       if (
         partial.cameraPreset !== undefined &&
@@ -1005,6 +1403,18 @@ export function createLuxuryHUD(
       }
       if (partial.wishes !== undefined) {
         renderWishes(state.wishes.length > prevWishCount);
+      }
+      if (
+        partial.sharedCard !== undefined &&
+        state.sharedCard !== prevSharedCard
+      ) {
+        renderSharedCard();
+      }
+      if (
+        partial.activeGiftReveal !== undefined &&
+        state.activeGiftReveal !== prevGiftReveal
+      ) {
+        renderGiftReveal();
       }
     },
 
@@ -1045,7 +1455,51 @@ export function createLuxuryHUD(
       const canvasContainer = document.getElementById('canvas-container');
       if (canvasContainer) {
         canvasContainer.classList.toggle('ornament-hover', hovering);
+        if (hovering) {
+          canvasContainer.classList.remove('windup-hover');
+        }
       }
+    },
+
+    setInteractiveHover(kind: InteractiveHoverKind, label?: string): void {
+      if (disposed) {
+        return;
+      }
+      const canvasContainer = document.getElementById('canvas-container');
+      if (canvasContainer) {
+        canvasContainer.classList.toggle(
+          'ornament-hover',
+          kind === 'ornament' || kind === 'gift',
+        );
+        canvasContainer.classList.toggle('windup-hover', kind === 'windup');
+      }
+
+      if (kind === 'windup' || kind === 'gift') {
+        hoverCueEl.textContent = label?.trim() || DEFAULT_HOVER_CUES[kind];
+        hoverCueEl.classList.add('is-visible');
+        hoverCueEl.setAttribute('aria-hidden', 'false');
+        root.classList.add('is-hover-cue');
+      } else {
+        hoverCueEl.classList.remove('is-visible');
+        hoverCueEl.setAttribute('aria-hidden', 'true');
+        root.classList.remove('is-hover-cue');
+      }
+    },
+
+    triggerShutterFlash(): void {
+      if (disposed) {
+        return;
+      }
+      shutterFlashEl.classList.remove('is-flashing');
+      void shutterFlashEl.offsetWidth;
+      shutterFlashEl.classList.add('is-flashing');
+      if (shutterTimer !== null) {
+        window.clearTimeout(shutterTimer);
+      }
+      shutterTimer = window.setTimeout(() => {
+        shutterFlashEl.classList.remove('is-flashing');
+        shutterTimer = null;
+      }, 240);
     },
 
     dispose(): void {
@@ -1067,6 +1521,9 @@ export function createLuxuryHUD(
         badgePopTimer,
         shakeTimer,
         focusTimer,
+        shareCopiedTimer,
+        shutterTimer,
+        secretUnlockTimer,
       ];
       for (const timer of timers) {
         if (timer !== null) {
@@ -1076,10 +1533,16 @@ export function createLuxuryHUD(
 
       const canvasContainer = document.getElementById('canvas-container');
       if (canvasContainer) {
-        canvasContainer.classList.remove('ornament-hover');
+        canvasContainer.classList.remove('ornament-hover', 'windup-hover');
       }
 
-      root.classList.remove('hud-root', 'is-zen', 'is-wish-open');
+      root.classList.remove(
+        'hud-root',
+        'is-zen',
+        'is-wish-open',
+        'is-reveal-open',
+        'is-hover-cue',
+      );
       root.style.removeProperty('--palette-accent');
       root.style.removeProperty('--palette-accent-rgb');
       root.replaceChildren();

@@ -1,9 +1,10 @@
-import type { AudioController } from '../types';
+import type { AudioController, GiftRevealKind } from '../types';
 
 /**
  * Pure Web Audio glassy celesta & crystal music-box synthesizer for "L'Arbre Astral".
  * Zero external audio assets; lazily unlocks on user interaction with master limiting,
- * algorithmic shimmer reverb, stereo ping-pong echo, and a looping holiday waltz.
+ * algorithmic shimmer reverb, stereo ping-pong echo, live horology wind-up tempo control,
+ * mechanical ratchet/shutter acoustics, gift-unwrap fanfares, and a looping holiday waltz.
  */
 
 interface NoteOptions {
@@ -57,12 +58,14 @@ const ORNAMENT_SCALE_MIDI: readonly number[] = [
 ];
 
 /**
- * Original 16-bar holiday celesta music-box waltz in D major (3/4 time, 96 BPM).
+ * Original 16-bar holiday celesta music-box waltz in D major (3/4 time, 96 BPM base).
  * Grid resolution: 1 step = 1 eighth note (6 steps per bar, 96 steps total ≈ 30s loop).
  */
 const WALTZ_TOTAL_STEPS = 96;
 const WALTZ_BPM = 96;
-const STEP_SECONDS = 60 / WALTZ_BPM / 2; // 0.3125s per eighth note
+const STEP_SECONDS = 60 / WALTZ_BPM / 2; // 0.3125s per eighth note at 1.0x tempo
+const MIN_TEMPO_MULTIPLIER = 1.0;
+const MAX_TEMPO_MULTIPLIER = 1.75;
 
 const WALTZ_SCORE: readonly WaltzStep[] = [
   // --- Phrase A (Bars 1-4): Dmaj7 -> Bm9 -> Gmaj7 -> A7sus4 -> A7 ---
@@ -196,7 +199,7 @@ function createCrystalReverbImpulse(
   return buffer;
 }
 
-/** Creates a short white-noise buffer reused for subtle horology ticks and starlight whoosh. */
+/** Creates a short white-noise buffer reused for horology ticks, ratchet clicks & shimmer sweeps. */
 function createNoiseBuffer(ctx: AudioContext, durationSec = 0.8): AudioBuffer {
   const length = Math.floor(ctx.sampleRate * durationSec);
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
@@ -219,12 +222,15 @@ export function createAudioController(): AudioController {
 
   let muted = false;
   let musicPlaying = false;
+  let userUnlocked = false;
   let disposed = false;
 
-  // Music-box lookahead scheduler state
+  // Music-box lookahead scheduler state & live horology tempo smoothing
   let schedulerTimer: number | null = null;
   let nextStepIndex = 0;
   let nextStepTime = 0;
+  let targetTempoMultiplier = 1.0;
+  let currentTempoMultiplier = 1.0;
 
   // Fallback counter when ornament chime is invoked without an explicit index
   let autoChimeCursor = 0;
@@ -345,6 +351,18 @@ export function createAudioController(): AudioController {
         // Autoplay restriction until next user interaction; safely ignored.
       });
     }
+  }
+
+  /**
+   * Returns a resumed AudioContext only after an explicit user-gesture `unlock()`,
+   * preventing browser autoplay console warnings during programmatic startup sequences.
+   */
+  function getPlayableContext(): AudioContext | null {
+    if (!userUnlocked || muted || disposed) return null;
+    const audioCtx = ensureContext();
+    if (!audioCtx) return null;
+    resumeIfNeeded(audioCtx);
+    return audioCtx;
   }
 
   /**
@@ -503,7 +521,7 @@ export function createAudioController(): AudioController {
     };
   }
 
-  /** Synthesizes a soft airy shimmer sweep used for wish launches and bloom swells. */
+  /** Synthesizes a soft airy shimmer sweep used for wish launches, bloom swells & satin unwrapping. */
   function triggerAiryShimmer(
     time: number,
     startFreq: number,
@@ -542,16 +560,95 @@ export function createAudioController(): AudioController {
     };
   }
 
+  /** Synthesizes a single mechanical leaf-shutter blade transient (click + subtle damped body). */
+  function triggerShutterBlade(
+    time: number,
+    noiseFreqHz: number,
+    bodyStartHz: number,
+    bodyEndHz: number,
+    gainScale: number,
+    pan: number,
+  ): void {
+    const audioCtx = ensureContext();
+    if (!audioCtx || !sfxBus || !noiseBuffer) return;
+
+    const panner = audioCtx.createStereoPanner();
+    panner.pan.setValueAtTime(pan, time);
+    panner.connect(sfxBus);
+
+    // 1. Crisp metallic blade snap
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = noiseBuffer;
+
+    const hp = audioCtx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(1800, time);
+
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(noiseFreqHz, time);
+    bp.Q.setValueAtTime(2.6, time);
+
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, time);
+    noiseGain.gain.linearRampToValueAtTime(0.095 * gainScale, time + 0.0012);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.015);
+
+    noise.connect(hp);
+    hp.connect(bp);
+    bp.connect(noiseGain);
+    noiseGain.connect(panner);
+    noise.start(time, Math.random() * 0.25, 0.022);
+
+    // 2. Refined brass-body damped mechanical thump
+    const bodyOsc = audioCtx.createOscillator();
+    bodyOsc.type = 'triangle';
+    bodyOsc.frequency.setValueAtTime(bodyStartHz, time);
+    bodyOsc.frequency.exponentialRampToValueAtTime(bodyEndHz, time + 0.016);
+
+    const bodyGain = audioCtx.createGain();
+    bodyGain.gain.setValueAtTime(0.0001, time);
+    bodyGain.gain.linearRampToValueAtTime(0.055 * gainScale, time + 0.0015);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.019);
+
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(panner);
+    bodyOsc.start(time);
+    bodyOsc.stop(time + 0.025);
+
+    bodyOsc.onended = () => {
+      noise.disconnect();
+      hp.disconnect();
+      bp.disconnect();
+      noiseGain.disconnect();
+      bodyOsc.disconnect();
+      bodyGain.disconnect();
+      panner.disconnect();
+    };
+  }
+
   function scheduleMusicBoxAhead(): void {
     if (!musicPlaying || !ctx || ctx.state !== 'running') return;
 
-    const lookaheadSec = 0.22;
+    // Catch up smoothly if audio resumed after a background tab pause
+    if (nextStepTime < ctx.currentTime - 0.15) {
+      nextStepTime = ctx.currentTime + 0.04;
+    }
+
+    const lookaheadSec = 0.2;
     while (nextStepTime < ctx.currentTime + lookaheadSec) {
+      // Smoothly slew tempo multiplier toward target so winding feels mechanical & organic
+      currentTempoMultiplier += (targetTempoMultiplier - currentTempoMultiplier) * 0.28;
+      if (Math.abs(targetTempoMultiplier - currentTempoMultiplier) < 0.003) {
+        currentTempoMultiplier = targetTempoMultiplier;
+      }
+
       const entry = WALTZ_BY_STEP.get(nextStepIndex);
       if (entry) {
         const beatInBar = nextStepIndex % 6;
         // Subtle natural waltz phrasing (warm beat 1, tender beats 2 & 3)
         const phraseScale = beatInBar === 0 ? 1.0 : beatInBar === 2 || beatInBar === 4 ? 0.92 : 0.88;
+        const durationScale = 1 / Math.sqrt(currentTempoMultiplier);
 
         entry.notes.forEach((midi, idx) => {
           const baseVel = Array.isArray(entry.velocity)
@@ -564,14 +661,14 @@ export function createAudioController(): AudioController {
           triggerCelestaNote(midi, {
             time: nextStepTime + microRubato,
             velocity: humanVel,
-            duration: entry.duration ?? 1.75,
+            duration: (entry.duration ?? 1.75) * durationScale,
             brightness: midi >= 78 ? 1.05 : 0.85,
             bus: 'music',
           });
         });
       }
 
-      nextStepTime += STEP_SECONDS;
+      nextStepTime += STEP_SECONDS / currentTempoMultiplier;
       nextStepIndex = (nextStepIndex + 1) % WALTZ_TOTAL_STEPS;
     }
   }
@@ -580,7 +677,7 @@ export function createAudioController(): AudioController {
     if (schedulerTimer !== null || !ctx) return;
     nextStepTime = ctx.currentTime + 0.06;
     scheduleMusicBoxAhead();
-    schedulerTimer = window.setInterval(scheduleMusicBoxAhead, 75);
+    schedulerTimer = window.setInterval(scheduleMusicBoxAhead, 60);
   }
 
   function stopScheduler(): void {
@@ -592,19 +689,30 @@ export function createAudioController(): AudioController {
 
   const controller: AudioController = {
     unlock(): void {
+      if (disposed) return;
+      userUnlocked = true;
       const audioCtx = ensureContext();
       if (!audioCtx) return;
       resumeIfNeeded(audioCtx);
 
       if (musicPlaying && schedulerTimer === null) {
-        startScheduler();
+        if (audioCtx.state === 'running') {
+          startScheduler();
+        } else {
+          const onStateChange = () => {
+            if (musicPlaying && !disposed && audioCtx.state === 'running') {
+              startScheduler();
+              audioCtx.removeEventListener('statechange', onStateChange);
+            }
+          };
+          audioCtx.addEventListener('statechange', onStateChange);
+        }
       }
     },
 
     playOrnamentChime(index?: number): void {
-      const audioCtx = ensureContext();
-      if (!audioCtx || muted) return;
-      resumeIfNeeded(audioCtx);
+      const audioCtx = getPlayableContext();
+      if (!audioCtx) return;
 
       const idx =
         typeof index === 'number' && Number.isFinite(index)
@@ -636,9 +744,8 @@ export function createAudioController(): AudioController {
     },
 
     playBloomTransition(opening: boolean): void {
-      const audioCtx = ensureContext();
-      if (!audioCtx || muted) return;
-      resumeIfNeeded(audioCtx);
+      const audioCtx = getPlayableContext();
+      if (!audioCtx) return;
 
       const now = audioCtx.currentTime + 0.01;
 
@@ -703,9 +810,8 @@ export function createAudioController(): AudioController {
     },
 
     playWishLaunch(): void {
-      const audioCtx = ensureContext();
-      if (!audioCtx || muted) return;
-      resumeIfNeeded(audioCtx);
+      const audioCtx = getPlayableContext();
+      if (!audioCtx) return;
 
       const now = audioCtx.currentTime + 0.008;
 
@@ -727,9 +833,8 @@ export function createAudioController(): AudioController {
     },
 
     playWishLand(): void {
-      const audioCtx = ensureContext();
-      if (!audioCtx || muted) return;
-      resumeIfNeeded(audioCtx);
+      const audioCtx = getPlayableContext();
+      if (!audioCtx) return;
 
       const now = audioCtx.currentTime + 0.008;
 
@@ -757,9 +862,8 @@ export function createAudioController(): AudioController {
     },
 
     playPaletteShift(): void {
-      const audioCtx = ensureContext();
-      if (!audioCtx || muted) return;
-      resumeIfNeeded(audioCtx);
+      const audioCtx = getPlayableContext();
+      if (!audioCtx) return;
 
       const now = audioCtx.currentTime + 0.006;
       const shimmerTriad = [78, 81, 88]; // F#5, A5, E6 airy crystal shimmer
@@ -775,11 +879,242 @@ export function createAudioController(): AudioController {
       });
     },
 
+    playWindUpClick(tension = 0): void {
+      const audioCtx = getPlayableContext();
+      if (!audioCtx || !sfxBus || !noiseBuffer) return;
+
+      const t = Math.max(0, Math.min(1, Number.isFinite(tension) ? tension : 0));
+      const now = audioCtx.currentTime + 0.002;
+      const pan = 0.22 + (Math.random() - 0.5) * 0.08;
+
+      const panner = audioCtx.createStereoPanner();
+      panner.pan.setValueAtTime(pan, now);
+      panner.connect(sfxBus);
+
+      // 1. Crisp Swiss steel ratchet pawl burst (high-passed short metallic noise)
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2600 + t * 1400, now);
+
+      const bp = audioCtx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(4200 + t * 1700, now);
+      bp.Q.setValueAtTime(3.6, now);
+
+      const noiseGain = audioCtx.createGain();
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.linearRampToValueAtTime(0.085 + t * 0.04, now + 0.0012);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+
+      noise.connect(hp);
+      hp.connect(bp);
+      bp.connect(noiseGain);
+      noiseGain.connect(panner);
+      noise.start(now, Math.random() * 0.35, 0.022);
+
+      // 2. Tight pitched escapement ping (2.4kHz -> 3.8kHz scaling cleanly with tension)
+      const pingFreq = 2400 + t * 1400;
+      const pingOsc = audioCtx.createOscillator();
+      pingOsc.type = 'triangle';
+      pingOsc.frequency.setValueAtTime(pingFreq, now);
+      pingOsc.frequency.exponentialRampToValueAtTime(pingFreq * 0.92, now + 0.026);
+
+      const pingGain = audioCtx.createGain();
+      pingGain.gain.setValueAtTime(0.0001, now);
+      pingGain.gain.linearRampToValueAtTime(0.048 + t * 0.028, now + 0.0012);
+      pingGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+
+      // Subtle metallic crown overtone at 1.48x
+      const overtoneOsc = audioCtx.createOscillator();
+      overtoneOsc.type = 'sine';
+      overtoneOsc.frequency.setValueAtTime(pingFreq * 1.48, now);
+
+      const overtoneGain = audioCtx.createGain();
+      overtoneGain.gain.setValueAtTime(0.0001, now);
+      overtoneGain.gain.linearRampToValueAtTime(0.022 + t * 0.014, now + 0.001);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
+
+      pingOsc.connect(pingGain);
+      pingGain.connect(panner);
+      overtoneOsc.connect(overtoneGain);
+      overtoneGain.connect(panner);
+
+      pingOsc.start(now);
+      pingOsc.stop(now + 0.032);
+      overtoneOsc.start(now);
+      overtoneOsc.stop(now + 0.024);
+
+      pingOsc.onended = () => {
+        noise.disconnect();
+        hp.disconnect();
+        bp.disconnect();
+        noiseGain.disconnect();
+        pingOsc.disconnect();
+        pingGain.disconnect();
+        overtoneOsc.disconnect();
+        overtoneGain.disconnect();
+        panner.disconnect();
+      };
+    },
+
+    setTempoMultiplier(multiplier: number): void {
+      const safe = Number.isFinite(multiplier) ? multiplier : 1.0;
+      targetTempoMultiplier = Math.max(
+        MIN_TEMPO_MULTIPLIER,
+        Math.min(MAX_TEMPO_MULTIPLIER, safe),
+      );
+
+      // Respond snappily when winding speeds up a currently playing waltz
+      if (musicPlaying && ctx && ctx.state === 'running') {
+        const maxWait = STEP_SECONDS / targetTempoMultiplier;
+        if (nextStepTime > ctx.currentTime + maxWait) {
+          nextStepTime = ctx.currentTime + maxWait * 0.5;
+        }
+      }
+    },
+
+    playGiftUnwrap(kind: GiftRevealKind): void {
+      const audioCtx = getPlayableContext();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime + 0.008;
+
+      // Silky satin ribbon pull rustle
+      triggerAiryShimmer(now, 1800, 5200, 0.24, 0.026);
+
+      switch (kind) {
+        case 'secret-palette': {
+          // Grand imperial golden fanfare chord across Dmaj9(#11)
+          const fanfare = [62, 69, 78, 81, 85, 88, 92, 93, 98];
+          fanfare.forEach((midi, i) => {
+            const p = i / (fanfare.length - 1);
+            triggerCelestaNote(midi, {
+              time: now + 0.06 + i * 0.048,
+              velocity: 0.44 + p * 0.22,
+              duration: 2.8,
+              pan: -0.58 + p * 1.16,
+              brightness: 1.18 + p * 0.22,
+            });
+          });
+          // Crowning diamond shimmer chord
+          [74, 81, 88, 98].forEach((midi, idx) => {
+            triggerCelestaNote(midi, {
+              time: now + 0.56 + idx * 0.018,
+              velocity: 0.46 - idx * 0.04,
+              duration: 3.0,
+              pan: (idx - 1.5) * 0.26,
+              brightness: 1.32,
+            });
+          });
+          break;
+        }
+
+        case 'crystal-finish': {
+          // Crystalline diamond-frost sparkle arpeggio
+          const crystalNotes = [81, 85, 88, 90, 93, 95, 98, 102];
+          crystalNotes.forEach((midi, i) => {
+            const p = i / (crystalNotes.length - 1);
+            triggerCelestaNote(midi, {
+              time: now + 0.05 + i * 0.046,
+              velocity: 0.42 + (1 - Math.abs(p - 0.6)) * 0.2,
+              duration: 2.1,
+              pan: (i % 2 === 0 ? -1 : 1) * (0.2 + p * 0.35),
+              brightness: 1.42,
+            });
+          });
+          break;
+        }
+
+        case 'encore': {
+          // Playful celebratory music-box waltz flourish
+          const encoreSteps: Array<{ midi: number; at: number; vel: number }> = [
+            { midi: 81, at: 0.06, vel: 0.52 }, // A5
+            { midi: 83, at: 0.14, vel: 0.48 }, // B5
+            { midi: 86, at: 0.22, vel: 0.58 }, // D6
+            { midi: 90, at: 0.31, vel: 0.62 }, // F#6
+            { midi: 88, at: 0.41, vel: 0.5 }, // E6
+            { midi: 86, at: 0.5, vel: 0.54 }, // D6
+            { midi: 93, at: 0.61, vel: 0.64 }, // A6 sparkle finale
+            { midi: 74, at: 0.61, vel: 0.42 }, // D5 warm anchor
+          ];
+          encoreSteps.forEach((n, i) => {
+            triggerCelestaNote(n.midi, {
+              time: now + n.at,
+              velocity: n.vel,
+              duration: i >= 6 ? 2.4 : 1.45,
+              pan: -0.35 + (i / (encoreSteps.length - 1)) * 0.7,
+              brightness: 1.24,
+            });
+          });
+          break;
+        }
+
+        case 'horology': {
+          // Precision watch-chime escapement ticks + resonant horological bell triad
+          triggerClockworkTick(now + 0.03, 3000, 0.045, -0.22);
+          triggerClockworkTick(now + 0.085, 3600, 0.05, 0.0);
+          triggerClockworkTick(now + 0.14, 4200, 0.045, 0.22);
+
+          const horologyChord = [62, 74, 81, 90]; // D4, D5, A5, F#6
+          horologyChord.forEach((midi, i) => {
+            triggerCelestaNote(midi, {
+              time: now + 0.18 + i * 0.045,
+              velocity: 0.48 - i * 0.03,
+              duration: 2.5,
+              pan: (i - 1.5) * 0.24,
+              brightness: 1.15,
+            });
+          });
+          break;
+        }
+
+        case 'note':
+        default: {
+          // Warm intimate rolled major-7th bell triad
+          const noteChord = [74, 78, 85, 88]; // D5, F#5, C#6, E6
+          noteChord.forEach((midi, i) => {
+            triggerCelestaNote(midi, {
+              time: now + 0.07 + i * 0.06,
+              velocity: 0.46 - i * 0.03,
+              duration: 2.4,
+              pan: -0.3 + i * 0.2,
+              brightness: 1.08,
+            });
+          });
+          break;
+        }
+      }
+    },
+
+    playShutterClick(): void {
+      const audioCtx = getPlayableContext();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime + 0.004;
+
+      // Leica-style two-curtain mechanical leaf shutter click
+      triggerShutterBlade(now, 3200, 230, 96, 1.0, -0.1);
+      triggerShutterBlade(now + 0.048, 4300, 310, 140, 0.72, 0.1);
+
+      // Whisper-quiet starlight confirmation glint
+      triggerCelestaNote(98, {
+        time: now + 0.075,
+        velocity: 0.14,
+        duration: 0.7,
+        pan: 0,
+        brightness: 1.25,
+      });
+    },
+
     setMusicBoxPlaying(playing: boolean): void {
       musicPlaying = playing;
       if (disposed) return;
 
       if (playing) {
+        if (!userUnlocked) return;
         const audioCtx = ensureContext();
         if (!audioCtx) return;
         resumeIfNeeded(audioCtx);

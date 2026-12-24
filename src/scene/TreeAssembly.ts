@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import type { PaletteConfig } from '../types';
+import type { GiftId, PaletteConfig } from '../types';
 
 export interface TierSpec {
   index: number;
@@ -39,7 +39,7 @@ export const TIER_SPECS: readonly TierSpec[] = [
     baseY: 0.52,
     height: 0.72,
     rMax: 1.62,
-    rTrough: 1.30,
+    rTrough: 1.3,
     rTopLobe: 0.75,
     rTopTrough: 0.67,
     lobes: 14,
@@ -74,8 +74,8 @@ export const TIER_SPECS: readonly TierSpec[] = [
   {
     index: 2,
     name: 'tier_3',
-    baseY: 1.60,
-    height: 0.70,
+    baseY: 1.6,
+    height: 0.7,
     rMax: 1.22,
     rTrough: 0.99,
     rTopLobe: 0.52,
@@ -84,7 +84,7 @@ export const TIER_SPECS: readonly TierSpec[] = [
     phase0: 0.13,
     twist: 0.19,
     ornStep: 1,
-    ornScale: 0.80,
+    ornScale: 0.8,
     openOffsetY: 1.66, // [3.260 .. 3.708] -> 0.316m open horology showcase for crown gear!
     openScaleY: 0.64,
     openScaleXZ: 1.03,
@@ -94,7 +94,7 @@ export const TIER_SPECS: readonly TierSpec[] = [
     index: 3,
     name: 'tier_4',
     baseY: 2.12,
-    height: 0.70,
+    height: 0.7,
     rMax: 1.02,
     rTrough: 0.83,
     rTopLobe: 0.41,
@@ -123,7 +123,7 @@ export const TIER_SPECS: readonly TierSpec[] = [
     twist: 0.21,
     ornStep: 1,
     ornScale: 0.68,
-    openOffsetY: 1.80, // [4.440 .. 4.943]
+    openOffsetY: 1.8, // [4.440 .. 4.943]
     openScaleY: 0.74,
     openScaleXZ: 1.01,
     rotDir: 1,
@@ -133,7 +133,7 @@ export const TIER_SPECS: readonly TierSpec[] = [
     name: 'tier_6',
     baseY: 3.14,
     height: 0.66,
-    rMax: 0.60,
+    rMax: 0.6,
     rTrough: 0.49,
     rTopLobe: 0.16,
     rTopTrough: 0.13,
@@ -142,16 +142,16 @@ export const TIER_SPECS: readonly TierSpec[] = [
     twist: -0.21,
     ornStep: 1,
     ornScale: 0.62,
-    openOffsetY: 1.90, // [5.040 .. 5.581]
+    openOffsetY: 1.9, // [5.040 .. 5.581]
     openScaleY: 0.82,
-    openScaleXZ: 1.00,
+    openScaleXZ: 1.0,
     rotDir: -1,
   },
   {
     index: 6,
     name: 'tier_7',
     baseY: 3.65,
-    height: 0.70,
+    height: 0.7,
     rMax: 0.37,
     rTrough: 0.308,
     rTopLobe: 0.056,
@@ -163,13 +163,96 @@ export const TIER_SPECS: readonly TierSpec[] = [
     ornScale: 0.56,
     openOffsetY: 2.01, // [5.660 .. 6.276] -> crowns cleanly into elevated star_topper at 6.276!
     openScaleY: 0.88,
-    openScaleXZ: 1.00,
+    openScaleXZ: 1.0,
     rotDir: 1,
+  },
+];
+
+interface GiftFootprintSpec {
+  id: GiftId;
+  index: number;
+  label: string;
+  x: number;
+  z: number;
+  rotYDeg: number;
+  shape: 'rect' | 'circle';
+  halfW: number;
+  halfD: number;
+  bowTopY: number;
+}
+
+/** Exact floor footprints & bow heights verified from sculptor #27. */
+const GIFT_SPECS: readonly GiftFootprintSpec[] = [
+  {
+    id: 'gift_1',
+    index: 0,
+    label: 'Unwrap Ruby Gift · Horology Secret',
+    x: 0.9,
+    z: 1.7,
+    rotYDeg: 18,
+    shape: 'rect',
+    halfW: 0.261,
+    halfD: 0.261,
+    bowTopY: 0.539,
+  },
+  {
+    id: 'gift_2',
+    index: 1,
+    label: 'Unwrap Sapphire Tower · Atelier Note',
+    x: -0.92,
+    z: 1.73,
+    rotYDeg: -24,
+    shape: 'rect',
+    halfW: 0.191,
+    halfD: 0.191,
+    bowTopY: 0.708,
+  },
+  {
+    id: 'gift_3',
+    index: 2,
+    label: 'Unwrap Parisian Hatbox · Hidden Edition',
+    x: 0.07,
+    z: 2.08,
+    rotYDeg: 12,
+    shape: 'circle',
+    halfW: 0.294,
+    halfD: 0.294,
+    bowTopY: 0.477,
+  },
+  {
+    id: 'gift_4',
+    index: 3,
+    label: 'Unwrap Couture Box · Spun-Crystal Finish',
+    x: -1.88,
+    z: 0.86,
+    rotYDeg: 32,
+    shape: 'rect',
+    halfW: 0.321,
+    halfD: 0.231,
+    bowTopY: 0.355,
+  },
+  {
+    id: 'gift_5',
+    index: 4,
+    label: 'Unwrap Jewel Coffret · Gala Encore',
+    x: 1.12,
+    z: -1.6,
+    rotYDeg: -34,
+    shape: 'rect',
+    halfW: 0.221,
+    halfD: 0.201,
+    bowTopY: 0.469,
   },
 ];
 
 const STAR_TOPPER_CLOSED_Y = 4.35;
 const STAR_TOPPER_OPEN_Y = 6.276;
+const RATCHET_NOTCH_RAD = THREE.MathUtils.degToRad(22);
+const WIND_DECAY_PER_SEC = 1 / 9.0; // Smooth ~9s mainspring unwind
+
+const PENDULUM_STIFFNESS = 38.0;
+const PENDULUM_DAMPING = 3.2;
+const PENDULUM_MAX_ANGLE = 0.52;
 
 /**
  * Evaluates the exact scalloped bough outer contour of any tier in Three.js local coordinates
@@ -183,7 +266,6 @@ export function evaluateTierSurfacePoint(
 ): { radius: number; x: number; y: number; z: number } {
   const t = THREE.MathUtils.clamp(tHeight, 0, 1);
 
-  // Piecewise linear interpolation matching the exact 9 loft stations in sculta/tree_tiers.sculta
   const stations =
     spec.index === 6
       ? [0.0, 0.043, 0.1, 0.2, 0.343, 0.514, 0.686, 0.843, 1.0]
@@ -231,7 +313,8 @@ export function evaluateTierSurfacePoint(
   const f = (t - stations[seg]) / Math.max(stations[seg + 1] - stations[seg], 1e-5);
   const rLobe = THREE.MathUtils.lerp(lobeMult[seg], lobeMult[seg + 1], f);
   const rTr = THREE.MathUtils.lerp(troughMult[seg], troughMult[seg + 1], f);
-  const phase = spec.phase0 + spec.twist * THREE.MathUtils.lerp(twistFrac[seg], twistFrac[seg + 1], f);
+  const phase =
+    spec.phase0 + spec.twist * THREE.MathUtils.lerp(twistFrac[seg], twistFrac[seg + 1], f);
 
   const alpha = thetaSculta - phase;
   const wave =
@@ -248,6 +331,220 @@ export function evaluateTierSurfacePoint(
   };
 }
 
+/**
+ * Generates seamless cylindrical-conical UVs on a tier geometry (fixing seam-crossing
+ * triangles cleanly on non-indexed vertices) so procedural velvet pine micro-needle
+ * normal & roughness maps wrap 360° with zero seam or stretching.
+ */
+function buildSeamlessTierGeometry(
+  sourceGeo: THREE.BufferGeometry,
+  height: number,
+  rMax: number,
+): THREE.BufferGeometry {
+  const geo = sourceGeo.index ? sourceGeo.toNonIndexed() : sourceGeo.clone();
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const count = pos.count;
+  const uvs = new Float32Array(count * 2);
+  const circumRepeat = Math.max(2, Math.round(rMax * 4.5));
+  const vRepeat = 2.4;
+
+  for (let i = 0; i < count; i += 3) {
+    const us = [0, 0, 0];
+    const vs = [0, 0, 0];
+
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      const x = pos.getX(idx);
+      const y = pos.getY(idx);
+      const z = pos.getZ(idx);
+      us[k] = Math.atan2(z, x) / (Math.PI * 2) + 0.5;
+      vs[k] = (y / Math.max(height, 0.01)) * vRepeat;
+    }
+
+    const uMin = Math.min(us[0], us[1], us[2]);
+    const uMax = Math.max(us[0], us[1], us[2]);
+    if (uMax - uMin > 0.5) {
+      for (let k = 0; k < 3; k++) {
+        if (us[k] < 0.5) us[k] += 1.0;
+      }
+    }
+
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      uvs[idx * 2] = us[k] * circumRepeat;
+      uvs[idx * 2 + 1] = vs[k];
+    }
+  }
+
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return geo;
+}
+
+/**
+ * Synthesizes a tileable 256×256 frosted velvet pine micro-needle tangent normalMap
+ * and matching frosted roughnessMap for tactile botanical velvet bough lighting.
+ */
+function createVelvetPineTextures(): {
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const heightField = new Float32Array(size * size);
+
+  // Seeded deterministic PRNG for crisp tileable evergreen needle micro-fibers
+  let seed = 20261225;
+  const rand = (): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Base subtle organic grain
+  for (let i = 0; i < size * size; i++) {
+    heightField[i] = 0.42 + (rand() - 0.5) * 0.08;
+  }
+
+  // Stamp 1,650 fine chevron-angled pine needle ridges wrapping cleanly modulo `size`
+  for (let n = 0; n < 1650; n++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const len = 7 + rand() * 14;
+    const side = n % 2 === 0 ? 1 : -1;
+    const angle = Math.PI * 0.5 + side * (0.28 + rand() * 0.42);
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const amp = 0.14 + rand() * 0.22;
+
+    const steps = Math.ceil(len * 1.4);
+    for (let s = 0; s <= steps; s++) {
+      const frac = s / steps;
+      const profile = Math.sin(frac * Math.PI);
+      const px = ((Math.round(cx + dx * frac * len) % size) + size) % size;
+      const py = ((Math.round(cy + dy * frac * len) % size) + size) % size;
+      const idx = py * size + px;
+      heightField[idx] = Math.min(1.0, heightField[idx] + amp * profile);
+      // Soft shoulder to adjacent pixel for clean anti-aliased normals
+      const px2 = (px + 1) % size;
+      heightField[py * size + px2] = Math.min(
+        1.0,
+        heightField[py * size + px2] + amp * profile * 0.42,
+      );
+    }
+  }
+
+  // Convert heightfield -> tangent-space Normal Map + Frosted Roughness Map
+  const normalCanvas = document.createElement('canvas');
+  normalCanvas.width = size;
+  normalCanvas.height = size;
+  const nCtx = normalCanvas.getContext('2d')!;
+  const nImg = nCtx.createImageData(size, size);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d')!;
+  const rImg = rCtx.createImageData(size, size);
+
+  const strength = 2.6;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+
+      const hL = heightField[y * size + xm];
+      const hR = heightField[y * size + xp];
+      const hD = heightField[ym * size + x];
+      const hU = heightField[yp * size + x];
+      const hC = heightField[y * size + x];
+
+      const gx = (hL - hR) * strength;
+      const gy = (hD - hU) * strength;
+      const gz = 1.0;
+      const invLen = 1.0 / Math.hypot(gx, gy, gz);
+
+      const p = (y * size + x) * 4;
+      nImg.data[p] = Math.round((gx * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 1] = Math.round((gy * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 2] = Math.round((gz * invLen * 0.5 + 0.5) * 255);
+      nImg.data[p + 3] = 255;
+
+      // Frosted tip roughness: raised needle tips catch crisper frost sheen (lower roughness)
+      const roughVal = Math.round(THREE.MathUtils.clamp(0.76 - hC * 0.28, 0.44, 0.82) * 255);
+      rImg.data[p] = roughVal;
+      rImg.data[p + 1] = roughVal;
+      rImg.data[p + 2] = roughVal;
+      rImg.data[p + 3] = 255;
+    }
+  }
+
+  nCtx.putImageData(nImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  const normalMap = new THREE.CanvasTexture(normalCanvas);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.wrapT = THREE.RepeatWrapping;
+  normalMap.repeat.set(2, 2);
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 2);
+
+  return { normalMap, roughnessMap };
+}
+
+/** Creates a procedural soft ambient-occlusion contact shadow decal texture. */
+function createContactShadowTexture(shape: 'rect' | 'circle'): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    const ny = (y / (size - 1)) * 2 - 1; // -1..1
+    for (let x = 0; x < size; x++) {
+      const nx = (x / (size - 1)) * 2 - 1;
+
+      let alpha = 0;
+      if (shape === 'circle') {
+        const d = Math.hypot(nx, ny);
+        // Tight dark core under base (d <= 0.62), smooth soft falloff strictly to 0 before edge (0.96)
+        const core = 1 - THREE.MathUtils.smoothstep(d, 0.62, 0.96);
+        const tight = 1 - THREE.MathUtils.smoothstep(d, 0.45, 0.82);
+        alpha = Math.min(0.86, core * 0.44 + tight * 0.44);
+      } else {
+        // Signed distance to a rounded rectangle matching box footprint (inner 0.62 box; border sdf >= 0.38)
+        const bx = 0.62;
+        const by = 0.62;
+        const r = 0.1;
+        const qx = Math.abs(nx) - bx + r;
+        const qy = Math.abs(ny) - by + r;
+        const sdf =
+          Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+        const tight = 1 - THREE.MathUtils.smoothstep(sdf, -0.04, 0.16);
+        const soft = 1 - THREE.MathUtils.smoothstep(sdf, -0.02, 0.34);
+        const borderGuard =
+          1 - THREE.MathUtils.smoothstep(Math.max(Math.abs(nx), Math.abs(ny)), 0.94, 0.99);
+        alpha = Math.min(0.88, (tight * 0.52 + soft * 0.38) * borderGuard);
+      }
+
+      const idx = (y * size + x) * 4;
+      img.data[idx] = 2;
+      img.data[idx + 1] = 4;
+      img.data[idx + 2] = 9;
+      img.data[idx + 3] = Math.round(alpha * 255);
+    }
+  }
+
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export interface TierRig {
   spec: TierSpec;
   pivotGroup: THREE.Group;
@@ -260,20 +557,43 @@ export interface TierRig {
 
 export interface InteractiveOrnament {
   index: number;
+  pendulumPivot: THREE.Group;
   mesh: THREE.Mesh;
   material: THREE.MeshPhysicalMaterial;
   tierIndex: number;
   colorSlot: number;
   prototypeIndex: number;
-  restLocalPos: THREE.Vector3;
+  isFaceted: boolean;
+  tipAttachRest: THREE.Vector3;
   baseScale: number;
   hoverScale: number;
   bounceScale: number;
   waveBoost: number;
   hoverEmissive: number;
   baseEmissive: number;
+  glintBoost: number;
+  angleX: number;
+  angleZ: number;
+  velX: number;
+  velZ: number;
   swayPhase: number;
   restRotY: number;
+}
+
+export interface GiftRig {
+  id: GiftId;
+  spec: GiftFootprintSpec;
+  group: THREE.Object3D;
+  boxMesh: THREE.Mesh | null;
+  ribbonMesh: THREE.Mesh | null;
+  boxMat: THREE.MeshPhysicalMaterial;
+  ribbonMat: THREE.MeshPhysicalMaterial;
+  restY: number;
+  hoverLift: number;
+  bounceY: number;
+  bounceScaleY: number;
+  hoverEmissive: number;
+  burstEmissive: number;
 }
 
 export interface WishPerchSlot {
@@ -281,6 +601,11 @@ export interface WishPerchSlot {
   restLocalPos: THREE.Vector3;
   outwardYaw: number;
   occupied: boolean;
+}
+
+export interface WindEventListeners {
+  onWindUpPulse?: (tension: number, delta: number, keyholePos: THREE.Vector3) => void;
+  onWindTensionChange?: (tension: number) => void;
 }
 
 const BAUBLE_PROTOTYPE_NAMES = [
@@ -295,6 +620,8 @@ export class TreeAssembly {
   public readonly tiers: TierRig[] = [];
   public readonly ornaments: InteractiveOrnament[] = [];
   public readonly ornamentMeshes: THREE.Mesh[] = [];
+  public readonly gifts: GiftRig[] = [];
+  public readonly giftMeshes: THREE.Mesh[] = [];
   public readonly wishSlots: WishPerchSlot[] = [];
 
   public windupKeyMesh: THREE.Mesh | null = null;
@@ -304,6 +631,7 @@ export class TreeAssembly {
   private readonly clockworkGroup = new THREE.Group();
   private readonly ribbonsGroup = new THREE.Group();
   private readonly giftsGroup = new THREE.Group();
+  private readonly contactShadowsGroup = new THREE.Group();
   private readonly telescopingRodGroup = new THREE.Group();
 
   // Animated horology references
@@ -320,7 +648,7 @@ export class TreeAssembly {
   private starTopper: THREE.Mesh | null = null;
   private topperCoreJewel: THREE.Mesh | null = null;
 
-  // Materials for live palette morphing & bloom glow
+  // Materials for live palette morphing, crystal finish & bloom glow
   private foliageMaterial: THREE.MeshPhysicalMaterial | null = null;
   private ribbonAMaterial: THREE.MeshPhysicalMaterial | null = null;
   private ribbonBMaterial: THREE.MeshPhysicalMaterial | null = null;
@@ -332,8 +660,24 @@ export class TreeAssembly {
 
   private readonly disposableGeometries: THREE.BufferGeometry[] = [];
   private readonly disposableMaterials: THREE.Material[] = [];
+  private readonly disposableTextures: THREE.Texture[] = [];
 
+  private currentPalette: PaletteConfig | null = null;
   private bloomOpen = false;
+  private crystalFinishEnabled = false;
+
+  // Wind-up mainspring state
+  private windTension = 0;
+  private lastReportedTension = 0;
+  private ratchetAccumRad = 0;
+  private windDragging = false;
+  private windListeners: WindEventListeners = {};
+  private windClickTween: gsap.core.Tween | null = null;
+  private readonly tempKeyholePos = new THREE.Vector3(1.48, 0.285, 0);
+  private readonly tempQuatInv = new THREE.Quaternion();
+  private readonly tempLocalVec = new THREE.Vector3();
+  private readonly diamondCrystalTint = new THREE.Color(0xf2f8ff);
+
   private readonly animState = {
     bloomProgress: 0,
     gearSpeedMul: 1.0,
@@ -344,10 +688,12 @@ export class TreeAssembly {
     topperBaseY: STAR_TOPPER_CLOSED_Y,
     topperPulse: 0,
     windupHoverEmissive: 0,
+    crystalFinishFactor: 0,
   };
 
   private bloomTimeline: gsap.core.Timeline | null = null;
   private paletteTimeline: gsap.core.Timeline | null = null;
+  private crystalTimeline: gsap.core.Timeline | null = null;
   private onTierScaleChange: (() => void) | null = null;
   private disposed = false;
 
@@ -357,9 +703,11 @@ export class TreeAssembly {
     this.clockworkGroup.name = 'clockwork_group';
     this.ribbonsGroup.name = 'ribbons_group';
     this.giftsGroup.name = 'gifts_group';
+    this.contactShadowsGroup.name = 'contact_shadows_group';
     this.telescopingRodGroup.name = 'telescoping_astral_rod';
 
     this.root.add(
+      this.contactShadowsGroup,
       this.plinthGroup,
       this.clockworkGroup,
       this.telescopingRodGroup,
@@ -372,6 +720,10 @@ export class TreeAssembly {
     this.onTierScaleChange = fn;
   }
 
+  public setWindEventListeners(listeners: WindEventListeners): void {
+    this.windListeners = listeners;
+  }
+
   public getBloomOpen(): boolean {
     return this.bloomOpen;
   }
@@ -380,14 +732,28 @@ export class TreeAssembly {
     return this.animState.bloomProgress;
   }
 
+  public getWindTension(): number {
+    return this.windTension;
+  }
+
   public getCrownHeight(): number {
     return this.animState.topperBaseY;
+  }
+
+  public getKeyholeWorldPosition(target: THREE.Vector3): THREE.Vector3 {
+    if (this.windupKeyMesh) {
+      this.windupKeyMesh.getWorldPosition(target);
+      target.x += 0.16;
+      return target;
+    }
+    return target.set(1.45, 0.285, 0);
   }
 
   public async load(
     palette: PaletteConfig,
     onProgress?: (ratio: number, label: string) => void,
   ): Promise<void> {
+    this.currentPalette = palette;
     const loader = new GLTFLoader();
 
     const manifest: Array<{ key: string; url: string; label: string }> = [
@@ -418,15 +784,68 @@ export class TreeAssembly {
 
     onProgress?.(0.9, 'Upgrading haute-joaillerie materials…');
 
+    this.setupContactShadows();
     this.setupPlinth(loaded.get('plinth')!);
     this.setupClockwork(loaded.get('clockwork')!, palette);
     this.setupTelescopingSpireRod();
     this.setupTiers(loaded.get('tiers')!, palette);
     this.setupOrnamentsAndWishSlots(loaded.get('ornaments')!, palette);
     this.setupRibbonsAndTopper(loaded.get('ribbons')!, palette);
-    this.setupGifts(loaded.get('gifts')!);
+    this.setupGifts(loaded.get('gifts')!, palette);
 
     onProgress?.(0.96, 'Tuning starlight reflections…');
+  }
+
+  /**
+   * Places tight procedural ambient-occlusion contact shadow decals cleanly beneath
+   * the marble plinth and all 5 couture gift boxes at Y = 0.0032m so every floor piece
+   * locks physically onto the dark reflective obsidian floor.
+   */
+  private setupContactShadows(): void {
+    const circleTex = createContactShadowTexture('circle');
+    const rectTex = createContactShadowTexture('rect');
+    this.disposableTextures.push(circleTex, rectTex);
+
+    const makeDecalMat = (tex: THREE.CanvasTexture, opacity: number): THREE.MeshBasicMaterial => {
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+      });
+      this.disposableMaterials.push(mat);
+      return mat;
+    };
+
+    // 1. Plinth grounding AO shadow (plinth base r = 1.45m -> soft decal outer r = 1.72m)
+    const plinthDecalGeo = new THREE.PlaneGeometry(3.48, 3.48);
+    const plinthDecalMat = makeDecalMat(circleTex, 0.86);
+    const plinthDecal = new THREE.Mesh(plinthDecalGeo, plinthDecalMat);
+    plinthDecal.rotation.x = -Math.PI / 2;
+    plinthDecal.position.set(0, 0.0032, 0);
+    plinthDecal.renderOrder = 4;
+    this.contactShadowsGroup.add(plinthDecal);
+    this.disposableGeometries.push(plinthDecalGeo);
+
+    // 2. Tight contact shadow decals oriented cleanly beneath each of the 5 gifts
+    const rectDecalMat = makeDecalMat(rectTex, 0.9);
+    const hatboxDecalMat = makeDecalMat(circleTex, 0.88);
+
+    for (const g of GIFT_SPECS) {
+      const pad = g.shape === 'circle' ? 1.42 : 1.44;
+      const geo = new THREE.PlaneGeometry(g.halfW * 2 * pad, g.halfD * 2 * pad);
+      const mesh = new THREE.Mesh(geo, g.shape === 'circle' ? hatboxDecalMat : rectDecalMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.renderOrder = 4;
+
+      const wrapper = new THREE.Group();
+      wrapper.position.set(g.x, 0.0033, g.z);
+      wrapper.rotation.y = THREE.MathUtils.degToRad(g.rotYDeg);
+      wrapper.add(mesh);
+
+      this.contactShadowsGroup.add(wrapper);
+      this.disposableGeometries.push(geo);
+    }
   }
 
   private setupPlinth(gltf: GLTF): void {
@@ -604,11 +1023,6 @@ export class TreeAssembly {
     this.clockworkGroup.add(gltf.scene);
   }
 
-  /**
-   * Sleek turned-brass astral spire rod nested invisibly inside the upper spindle (Y=2.35..4.35)
-   * that telescopes gracefully upward (+1.926m) during Clockwork Bloom so floating upper tiers
-   * remain united along a continuous horological axis.
-   */
   private setupTelescopingSpireRod(): void {
     const rodMat = this.gearBrassMaterials[0];
     const rodGeo = new THREE.CylinderGeometry(0.015, 0.019, 2.02, 24);
@@ -618,7 +1032,6 @@ export class TreeAssembly {
     this.telescopingRodGroup.add(rodMesh);
     this.disposableGeometries.push(rodGeo);
 
-    // Three miniature turned brass collar rings along the telescoping shaft
     const collarGeo = new THREE.TorusGeometry(0.028, 0.008, 12, 28);
     collarGeo.rotateX(Math.PI / 2);
     this.disposableGeometries.push(collarGeo);
@@ -633,16 +1046,23 @@ export class TreeAssembly {
   }
 
   private setupTiers(gltf: GLTF, palette: PaletteConfig): void {
+    // Procedural tileable 256×256 frosted velvet pine micro-needle grain
+    const { normalMap, roughnessMap } = createVelvetPineTextures();
+    this.disposableTextures.push(normalMap, roughnessMap);
+
     this.foliageMaterial = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(palette.foliageColor),
-      roughness: 0.64,
+      roughness: 0.72,
+      roughnessMap,
+      normalMap,
+      normalScale: new THREE.Vector2(0.42, 0.42),
       metalness: 0.04,
-      sheen: 0.42,
-      sheenRoughness: 0.52,
+      sheen: 0.56,
+      sheenRoughness: 0.44,
       sheenColor: new THREE.Color(palette.foliageSheenColor),
-      clearcoat: 0.04,
-      clearcoatRoughness: 0.6,
-      envMapIntensity: 0.42,
+      clearcoat: 0.06,
+      clearcoatRoughness: 0.55,
+      envMapIntensity: 0.48,
     });
     this.disposableMaterials.push(this.foliageMaterial);
 
@@ -651,17 +1071,22 @@ export class TreeAssembly {
       if (!(found instanceof THREE.Mesh)) continue;
 
       this.disposeOriginalMaterial(found.material);
+
+      // Attach seamless cylindrical-conical UVs so micro-needle normal grain wraps 360°
+      const oldGeo = found.geometry;
+      const uvGeo = buildSeamlessTierGeometry(oldGeo, spec.height, spec.rMax);
+      oldGeo.dispose();
+      found.geometry = uvGeo;
+      this.disposableGeometries.push(uvGeo);
+
       found.material = this.foliageMaterial;
       found.castShadow = true;
       found.receiveShadow = true;
-      this.disposableGeometries.push(found.geometry);
 
       const pivotGroup = new THREE.Group();
       pivotGroup.name = `${spec.name}_pivot`;
       pivotGroup.position.set(0, spec.baseY, 0);
 
-      // Re-parent tier mesh at local origin inside pivotGroup so pivotGroup controls
-      // levitation & rotation while `mesh.scale` unfurls independently without skewing baubles!
       found.position.set(0, 0, 0);
       pivotGroup.add(found);
 
@@ -717,25 +1142,19 @@ export class TreeAssembly {
     for (const tier of this.tiers) {
       const { spec } = tier;
 
-      // 1. Place couture ornaments gracefully under each scalloped bough lobe tip
+      // 1. Hang each couture ornament from a top-loop pendulum pivot beneath its scalloped bough tip
       for (let k = 0; k < spec.lobes; k += spec.ornStep) {
         const protoIdx = (ornamentIndex + tier.spec.index) % baubleGeos.length;
         const colorSlot = (ornamentIndex * 5 + tier.spec.index * 2) % paletteLen;
         const hex = palette.ornamentColors[colorSlot];
 
-        // Exact Sculta angle of lobe tip k at local t = 0.08 (where lobe flares maximally)
         const phaseAtTip = spec.phase0 + spec.twist * 0.095;
         const thetaS = (2 * Math.PI * k) / spec.lobes + phaseAtTip;
         const tipPt = evaluateTierSurfacePoint(spec, 0.08, thetaS, -0.025);
 
-        // Hang ornament cap cleanly kissing the upturned bough tip underside
         const scaleJitter = 0.94 + ((ornamentIndex * 37) % 13) * 0.01;
         const baseScale = spec.ornScale * scaleJitter;
-        const restPos = new THREE.Vector3(
-          tipPt.x,
-          tipPt.y - 0.118 * baseScale,
-          tipPt.z,
-        );
+        const tipAttachRest = new THREE.Vector3(tipPt.x, tipPt.y, tipPt.z);
 
         const isFaceted = protoIdx === 0 || protoIdx === 3;
         const mat = new THREE.MeshPhysicalMaterial({
@@ -755,9 +1174,14 @@ export class TreeAssembly {
         });
         this.disposableMaterials.push(mat);
 
+        // Top-loop pendulum pivot positioned at the bough tip attachment point
+        const pendulumPivot = new THREE.Group();
+        pendulumPivot.name = `ornament_pivot_${ornamentIndex}`;
+        pendulumPivot.position.copy(tipAttachRest);
+
         const mesh = new THREE.Mesh(baubleGeos[protoIdx], mat);
         mesh.name = `ornament_${ornamentIndex}`;
-        mesh.position.copy(restPos);
+        mesh.position.set(0, -0.118 * baseScale, 0);
         mesh.scale.setScalar(baseScale);
         const restRotY = thetaS + Math.PI * 0.5;
         mesh.rotation.y = restRotY;
@@ -765,22 +1189,30 @@ export class TreeAssembly {
         mesh.receiveShadow = true;
         mesh.userData.ornamentIndex = ornamentIndex;
 
-        tier.ornamentGroup.add(mesh);
+        pendulumPivot.add(mesh);
+        tier.ornamentGroup.add(pendulumPivot);
 
         this.ornaments.push({
           index: ornamentIndex,
+          pendulumPivot,
           mesh,
           material: mat,
           tierIndex: spec.index,
           colorSlot,
           prototypeIndex: protoIdx,
-          restLocalPos: restPos,
+          isFaceted,
+          tipAttachRest,
           baseScale,
           hoverScale: 1,
           bounceScale: 1,
           waveBoost: 0,
           hoverEmissive: 0,
           baseEmissive: 0.075,
+          glintBoost: 0,
+          angleX: 0,
+          angleZ: 0,
+          velX: 0,
+          velZ: 0,
           swayPhase: ornamentIndex * 1.17 + spec.index * 0.8,
           restRotY,
         });
@@ -788,8 +1220,7 @@ export class TreeAssembly {
         ornamentIndex += 1;
       }
 
-      // 2. Pre-compute non-overlapping Wish Star perch slots nestled in scalloped valleys
-      //    on upper bough shoulders (tiers 1..6) so landed Wish Comets glow proudly in open view!
+      // 2. Non-overlapping Wish Star perch slots nestled in scalloped valleys on upper bough shoulders
       if (spec.index <= 5) {
         const slotCount = Math.min(spec.lobes, 7);
         const stride = spec.lobes / slotCount;
@@ -800,7 +1231,6 @@ export class TreeAssembly {
           const thetaS = ((lobeIdx + 0.5) * 2 * Math.PI) / spec.lobes + phaseAtSlot;
           const surfacePt = evaluateTierSurfacePoint(spec, tSlot, thetaS, 0.058);
 
-          // Outward facing yaw so the flat 6-point beveled star charm faces the viewer
           const outwardYaw = Math.atan2(surfacePt.x, surfacePt.z);
           this.wishSlots.push({
             tierIndex: spec.index,
@@ -812,7 +1242,6 @@ export class TreeAssembly {
       }
     }
 
-    // Interleave wish slots across mid-to-upper tiers facing frontward first for maximum cinema delight
     this.wishSlots.sort((a, b) => {
       const aFront = Math.cos(a.outwardYaw);
       const bFront = Math.cos(b.outwardYaw);
@@ -882,7 +1311,6 @@ export class TreeAssembly {
       }
     });
 
-    // Embed a faceted HDR starlight diamond heart inside the topper's central boss (local y = 0.43)
     if (this.starTopper) {
       const jewelGeo = new THREE.OctahedronGeometry(0.056, 0);
       this.topperCoreMaterial = new THREE.MeshPhysicalMaterial({
@@ -903,44 +1331,95 @@ export class TreeAssembly {
     this.ribbonsGroup.add(gltf.scene);
   }
 
-  private setupGifts(gltf: GLTF): void {
-    const giftColors: Record<string, number> = {
-      gift_1: 0x9e162e, // Ruby velvet
-      gift_2: 0x183c8c, // Royal sapphire
-      gift_3: 0xe6ca8c, // Parisian champagne hatbox
-      gift_4: 0x105c42, // Couture emerald
-      gift_5: 0x6b258c, // Imperial amethyst
-    };
+  /**
+   * Styles the split `gift_k_box` (matte velvet paper tinted by `palette.giftWrapColors`)
+   * and `gift_k_ribbon` (contrasting metallic satin gold tinted by `palette.giftRibbonColor`)
+   * and wires all 5 gifts for interactive hover/click reveals.
+   */
+  private setupGifts(gltf: GLTF, palette: PaletteConfig): void {
+    const ribbonColor = new THREE.Color(palette.giftRibbonColor);
 
-    gltf.scene.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      obj.castShadow = true;
-      obj.receiveShadow = true;
-      this.disposeOriginalMaterial(obj.material);
-      this.disposableGeometries.push(obj.geometry);
+    for (const spec of GIFT_SPECS) {
+      const groupObj = gltf.scene.getObjectByName(spec.id);
+      if (!groupObj) continue;
 
-      const hex = giftColors[obj.name] ?? 0xc8a464;
-      const baseColor = new THREE.Color(hex);
-      const sheenColor = baseColor.clone().offsetHSL(0, 0.08, 0.22);
-      const isChampagne = obj.name === 'gift_3';
+      const wrapColor = new THREE.Color(palette.giftWrapColors[spec.index]);
+      const sheenColor = wrapColor.clone().offsetHSL(0, 0.06, 0.2);
 
-      const mat = new THREE.MeshPhysicalMaterial({
-        color: baseColor,
-        metalness: isChampagne ? 0.38 : 0.18,
-        roughness: isChampagne ? 0.28 : 0.36,
-        clearcoat: 0.32,
-        clearcoatRoughness: 0.26,
-        sheen: 0.45,
-        sheenRoughness: 0.42,
+      const boxMat = new THREE.MeshPhysicalMaterial({
+        color: wrapColor,
+        metalness: 0.04,
+        roughness: 0.62,
+        clearcoat: 0.08,
+        clearcoatRoughness: 0.48,
+        sheen: 0.72,
+        sheenRoughness: 0.46,
         sheenColor,
-        envMapIntensity: 0.72,
+        emissive: new THREE.Color(0x000000),
+        emissiveIntensity: 0,
+        envMapIntensity: 0.42,
       });
 
-      obj.material = mat;
-      this.disposableMaterials.push(mat);
-    });
+      const ribbonMat = new THREE.MeshPhysicalMaterial({
+        color: ribbonColor.clone(),
+        metalness: 0.92,
+        roughness: 0.19,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.15,
+        emissive: ribbonColor.clone(),
+        emissiveIntensity: 0.03,
+        envMapIntensity: 1.32,
+      });
+
+      this.disposableMaterials.push(boxMat, ribbonMat);
+
+      let boxMesh: THREE.Mesh | null = null;
+      let ribbonMesh: THREE.Mesh | null = null;
+
+      groupObj.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        child.castShadow = true;
+        child.receiveShadow = true;
+        this.disposeOriginalMaterial(child.material);
+        this.disposableGeometries.push(child.geometry);
+        child.userData.giftId = spec.id;
+
+        if (child.name.endsWith('_ribbon')) {
+          child.material = ribbonMat;
+          ribbonMesh = child;
+        } else {
+          child.material = boxMat;
+          boxMesh = child;
+        }
+        this.giftMeshes.push(child);
+      });
+
+      this.gifts.push({
+        id: spec.id,
+        spec,
+        group: groupObj,
+        boxMesh,
+        ribbonMesh,
+        boxMat,
+        ribbonMat,
+        restY: groupObj.position.y,
+        hoverLift: 0,
+        bounceY: 0,
+        bounceScaleY: 1,
+        hoverEmissive: 0,
+        burstEmissive: 0,
+      });
+    }
 
     this.giftsGroup.add(gltf.scene);
+  }
+
+  private getTargetOrnamentColor(palette: PaletteConfig, colorSlot: number, crystalFactor: number): THREE.Color {
+    const base = new THREE.Color(palette.ornamentColors[colorSlot % palette.ornamentColors.length]);
+    if (crystalFactor > 0.001) {
+      base.lerp(this.diamondCrystalTint, crystalFactor * 0.58);
+    }
+    return base;
   }
 
   private syncTierChildAnchors(): void {
@@ -951,19 +1430,15 @@ export class TreeAssembly {
     for (const orn of this.ornaments) {
       const tier = this.tiers[orn.tierIndex];
       if (!tier) continue;
-      // Keep hanging ring attached accurately to the unfurling bough lobe tip while
-      // preserving 100% undistorted uniform scale on the jewel ornament mesh itself!
       const sXZ = tier.scaleState.xz;
       const sY = tier.scaleState.y;
-      const tipAttachY = orn.restLocalPos.y + 0.118 * orn.baseScale;
-      orn.mesh.position.set(
-        orn.restLocalPos.x * sXZ,
-        tipAttachY * sY - 0.118 * orn.baseScale,
-        orn.restLocalPos.z * sXZ,
+      orn.pendulumPivot.position.set(
+        orn.tipAttachRest.x * sXZ,
+        orn.tipAttachRest.y * sY,
+        orn.tipAttachRest.z * sXZ,
       );
     }
 
-    // Keep landed Wish Star charms cleanly perched on their tier's unfurled contour
     for (const tier of this.tiers) {
       const sXZ = tier.scaleState.xz;
       const sY = tier.scaleState.y;
@@ -999,12 +1474,11 @@ export class TreeAssembly {
         }
         if (this.topperMaterial) {
           this.topperMaterial.emissiveIntensity =
-            this.animState.topperEmissive + this.animState.topperPulse;
+            this.animState.topperEmissive + this.animState.topperPulse * 0.35;
         }
       },
     });
 
-    // 1. Wind-up key spins vigorously (~2 full turns = 4π rad)
     if (this.windupKeyMesh) {
       const targetKeyRot = open
         ? this.windupKeyMesh.rotation.x + Math.PI * 4
@@ -1016,7 +1490,6 @@ export class TreeAssembly {
       );
     }
 
-    // 2. Core bloom scalars (gear speed, calibrated selective HDR aura, crown height)
     tl.to(
       this.animState,
       {
@@ -1031,7 +1504,6 @@ export class TreeAssembly {
       0,
     );
 
-    // 3. Progressive sculpted levitation & couture petal unfurling across all 7 tiers
     const staggerBase = 0.032;
     for (let i = 0; i < this.tiers.length; i++) {
       const tier = this.tiers[i];
@@ -1056,7 +1528,6 @@ export class TreeAssembly {
         delay,
       );
 
-      // Return tier rotation smoothly to exact rest alignment when closing
       if (!open) {
         const currY = tier.pivotGroup.rotation.y;
         const nearestRest = Math.round(currY / (Math.PI * 2)) * (Math.PI * 2);
@@ -1068,14 +1539,12 @@ export class TreeAssembly {
       }
     }
 
-    // 4. Telescoping astral spire rod glides upward seamlessly with tier_7 & star_topper
     tl.to(
       this.telescopingRodGroup.position,
       { y: open ? STAR_TOPPER_OPEN_Y - STAR_TOPPER_CLOSED_Y : 0 },
       0.04,
     );
 
-    // 5. Sweeping champagne double-helix ribbons expand gracefully outward & upward
     const ribbons = [this.ribbonA, this.ribbonB];
     for (const rib of ribbons) {
       if (!rib) continue;
@@ -1087,11 +1556,7 @@ export class TreeAssembly {
           z: open ? 1.42 : 1.0,
         },
         0.03,
-      ).to(
-        rib.position,
-        { y: open ? -0.28 : 0.0 },
-        0.03,
-      );
+      ).to(rib.position, { y: open ? -0.28 : 0.0 }, 0.03);
 
       if (!open) {
         const currRot = rib.rotation.y;
@@ -1104,6 +1569,8 @@ export class TreeAssembly {
   }
 
   public applyPalette(palette: PaletteConfig, animate = true): void {
+    this.currentPalette = palette;
+
     if (this.paletteTimeline) {
       this.paletteTimeline.kill();
       this.paletteTimeline = null;
@@ -1115,7 +1582,8 @@ export class TreeAssembly {
     const targetRibbonB = targetRibbonA.clone().offsetHSL(-0.025, 0.04, -0.03);
     const targetCrystal = new THREE.Color(palette.crystalColor);
     const targetCore = new THREE.Color(palette.coreLightColor);
-    const paletteLen = palette.ornamentColors.length;
+    const targetGiftRibbon = new THREE.Color(palette.giftRibbonColor);
+    const cf = this.crystalFinishEnabled ? 1 : 0;
 
     if (!animate) {
       if (this.foliageMaterial) {
@@ -1132,9 +1600,18 @@ export class TreeAssembly {
       this.topperCoreMaterial?.emissive.copy(targetCore);
 
       for (const orn of this.ornaments) {
-        const c = new THREE.Color(palette.ornamentColors[orn.colorSlot % paletteLen]);
+        const c = this.getTargetOrnamentColor(palette, orn.colorSlot, cf);
         orn.material.color.copy(c);
         orn.material.emissive.copy(c);
+      }
+
+      for (const gift of this.gifts) {
+        const wc = new THREE.Color(palette.giftWrapColors[gift.spec.index]);
+        const sc = wc.clone().offsetHSL(0, 0.06, 0.2);
+        gift.boxMat.color.copy(wc);
+        gift.boxMat.sheenColor.copy(sc);
+        gift.ribbonMat.color.copy(targetGiftRibbon);
+        gift.ribbonMat.emissive.copy(targetGiftRibbon);
       }
       return;
     }
@@ -1165,12 +1642,186 @@ export class TreeAssembly {
     }
 
     for (const orn of this.ornaments) {
-      const c = new THREE.Color(palette.ornamentColors[orn.colorSlot % paletteLen]);
+      const c = this.getTargetOrnamentColor(palette, orn.colorSlot, cf);
       tl.to(orn.material.color, { r: c.r, g: c.g, b: c.b }, 0)
         .to(orn.material.emissive, { r: c.r, g: c.g, b: c.b }, 0);
     }
 
+    for (const gift of this.gifts) {
+      const wc = new THREE.Color(palette.giftWrapColors[gift.spec.index]);
+      const sc = wc.clone().offsetHSL(0, 0.06, 0.2);
+      tl.to(gift.boxMat.color, { r: wc.r, g: wc.g, b: wc.b }, 0)
+        .to(gift.boxMat.sheenColor, { r: sc.r, g: sc.g, b: sc.b }, 0)
+        .to(gift.ribbonMat.color, { r: targetGiftRibbon.r, g: targetGiftRibbon.g, b: targetGiftRibbon.b }, 0)
+        .to(gift.ribbonMat.emissive, { r: targetGiftRibbon.r, g: targetGiftRibbon.g, b: targetGiftRibbon.b }, 0);
+    }
+
     this.paletteTimeline = tl;
+  }
+
+  /**
+   * Morphs all 77 ornaments smoothly between classic jewel lacquer and
+   * ultra-luminous Spun-Crystal Glass (high iridescence + diamond brilliance).
+   */
+  public setCrystalFinish(enabled: boolean): void {
+    this.crystalFinishEnabled = enabled;
+    if (this.crystalTimeline) {
+      this.crystalTimeline.kill();
+      this.crystalTimeline = null;
+    }
+
+    const palette = this.currentPalette;
+    const cf = enabled ? 1 : 0;
+
+    const tl = gsap.timeline({
+      defaults: { duration: 0.9, ease: 'power2.inOut' },
+    });
+    tl.to(this.animState, { crystalFinishFactor: cf }, 0);
+
+    for (const orn of this.ornaments) {
+      const targetRough = enabled ? 0.04 : orn.isFaceted ? 0.1 : 0.14;
+      const targetMetal = enabled ? 0.14 : orn.isFaceted ? 0.24 : 0.48;
+      const targetIrid = enabled ? 1.0 : 0.55;
+      const targetIor = enabled ? 1.62 : 1.38;
+      const targetEnv = enabled ? 1.92 : 1.25;
+      const targetBaseEm = enabled ? 0.155 : 0.075;
+
+      tl.to(
+        orn.material,
+        {
+          roughness: targetRough,
+          metalness: targetMetal,
+          iridescence: targetIrid,
+          iridescenceIOR: targetIor,
+          envMapIntensity: targetEnv,
+        },
+        0,
+      ).to(orn, { baseEmissive: targetBaseEm }, 0);
+
+      if (palette) {
+        const c = this.getTargetOrnamentColor(palette, orn.colorSlot, cf);
+        tl.to(orn.material.color, { r: c.r, g: c.g, b: c.b }, 0)
+          .to(orn.material.emissive, { r: c.r, g: c.g, b: c.b }, 0);
+      }
+    }
+
+    this.crystalTimeline = tl;
+  }
+
+  public setWindDragging(dragging: boolean): void {
+    this.windDragging = dragging;
+  }
+
+  /** Applies incremental drag rotation to the 3D brass wind-up key & raises mainspring tension. */
+  public applyWindKeyDelta(deltaRad: number, emitPulse = true): void {
+    if (!Number.isFinite(deltaRad) || Math.abs(deltaRad) < 1e-5) return;
+
+    if (this.windupKeyMesh) {
+      this.windupKeyMesh.rotation.x += deltaRad;
+    }
+
+    // Winding adds positive mainspring tension (both directions tighten the spring gracefully on touch/drag)
+    const deltaTension = Math.abs(deltaRad) / (Math.PI * 2.8);
+    this.windTension = Math.min(1, this.windTension + deltaTension);
+
+    if (emitPulse) {
+      this.ratchetAccumRad += Math.abs(deltaRad);
+      while (this.ratchetAccumRad >= RATCHET_NOTCH_RAD) {
+        this.ratchetAccumRad -= RATCHET_NOTCH_RAD;
+        this.getKeyholeWorldPosition(this.tempKeyholePos);
+        this.windListeners.onWindUpPulse?.(this.windTension, deltaTension, this.tempKeyholePos);
+      }
+    }
+
+    if (Math.abs(this.windTension - this.lastReportedTension) > 0.008) {
+      this.lastReportedTension = this.windTension;
+      this.windListeners.onWindTensionChange?.(this.windTension);
+    }
+  }
+
+  /** Programmatic/click horological wind-up impulse: smoothly spins key & fires ratchet ticks. */
+  public windKey(impulse = 0.28): void {
+    const safeImpulse = THREE.MathUtils.clamp(impulse, 0.08, 0.85);
+    const totalRad = safeImpulse * Math.PI * 2.75;
+
+    if (this.windClickTween) {
+      this.windClickTween.kill();
+      this.windClickTween = null;
+    }
+
+    const driver = { prev: 0 };
+    this.windClickTween = gsap.to(driver, {
+      prev: totalRad,
+      duration: 0.42,
+      ease: 'power2.out',
+      onUpdate: () => {
+        // Compute incremental turn each frame for realistic rapid Swiss ratchet ticks
+        const now = driver.prev;
+        const last = (driver as { last?: number }).last ?? 0;
+        (driver as { last?: number }).last = now;
+        const step = now - last;
+        if (step > 0) {
+          this.applyWindKeyDelta(step, true);
+        }
+      },
+      onComplete: () => {
+        this.windClickTween = null;
+      },
+    });
+  }
+
+  /** Imparts a 2D damped pendulum spring impulse (in world-space push vector) to an ornament. */
+  public impulseOrnamentPendulum(
+    orn: InteractiveOrnament,
+    worldPush: THREE.Vector3,
+    strength = 1.0,
+    triggerGlint = false,
+  ): void {
+    const tier = this.tiers[orn.tierIndex];
+    if (!tier) return;
+
+    // Transform world push direction into the tier's local space
+    tier.ornamentGroup.getWorldQuaternion(this.tempQuatInv).invert();
+    this.tempLocalVec.copy(worldPush).applyQuaternion(this.tempQuatInv);
+
+    // Pushing toward +X swings the hanging bob toward +X => rotation around +Z is +angleZ
+    // Pushing toward +Z swings the hanging bob toward +Z => rotation around -X is -angleX
+    orn.velZ = THREE.MathUtils.clamp(orn.velZ + this.tempLocalVec.x * strength, -6.5, 6.5);
+    orn.velX = THREE.MathUtils.clamp(orn.velX - this.tempLocalVec.z * strength, -6.5, 6.5);
+
+    if (triggerGlint) {
+      gsap.killTweensOf(orn, 'glintBoost');
+      orn.glintBoost = 1.25;
+      gsap.to(orn, {
+        glintBoost: 0,
+        duration: 0.68,
+        ease: 'power2.out',
+      });
+    }
+  }
+
+  public getGiftById(id: GiftId): GiftRig | null {
+    return this.gifts.find((g) => g.id === id) ?? null;
+  }
+
+  public setGiftHover(gift: GiftRig, hovering: boolean): void {
+    gsap.killTweensOf(gift, 'hoverLift,hoverEmissive');
+    gsap.to(gift, {
+      hoverLift: hovering ? 0.024 : 0,
+      hoverEmissive: hovering ? 0.3 : 0,
+      duration: hovering ? 0.24 : 0.3,
+      ease: 'power2.out',
+    });
+  }
+
+  /** Joyful spring lid-hop bounce & ribbon gleam when clicking one of the 5 couture gifts. */
+  public triggerGiftBounce(gift: GiftRig): void {
+    gsap.killTweensOf(gift, 'bounceY,bounceScaleY,burstEmissive');
+
+    const tl = gsap.timeline();
+    tl.to(gift, { bounceY: 0.11, bounceScaleY: 1.12, burstEmissive: 0.85, duration: 0.16, ease: 'power2.out' }, 0)
+      .to(gift, { bounceY: 0, bounceScaleY: 0.92, duration: 0.16, ease: 'power2.in' })
+      .to(gift, { bounceScaleY: 1.0, burstEmissive: 0, duration: 0.56, ease: 'elastic.out(1.2, 0.35)' });
   }
 
   public setWindupKeyHover(hovering: boolean): void {
@@ -1184,7 +1835,7 @@ export class TreeAssembly {
 
   public pulseTopper(boost = 0.55): void {
     gsap.killTweensOf(this.animState, 'topperPulse');
-    this.animState.topperPulse = Math.max(this.animState.topperPulse, Math.min(boost, 0.75));
+    this.animState.topperPulse = Math.max(this.animState.topperPulse, Math.min(boost, 0.85));
     gsap.to(this.animState, {
       topperPulse: 0,
       duration: 0.95,
@@ -1195,8 +1846,27 @@ export class TreeAssembly {
   public update(dt: number, elapsed: number): void {
     if (this.disposed) return;
 
-    // 1. Exact Continuous Meshing Clockwork Animation (verified ratios from sculptor #6!)
-    const omega = 0.28 * this.animState.gearSpeedMul;
+    // 0. Smoothly unwind mainspring tension over ~9s while gently reversing brass windup_key
+    if (this.windTension > 0 && !this.windClickTween && !this.windDragging) {
+      const prev = this.windTension;
+      this.windTension = Math.max(0, this.windTension - WIND_DECAY_PER_SEC * dt);
+      if (this.windupKeyMesh && !this.bloomTimeline?.isActive()) {
+        this.windupKeyMesh.rotation.x -= (prev - this.windTension) * Math.PI * 2.4;
+      }
+      if (
+        Math.abs(this.windTension - this.lastReportedTension) > 0.012 ||
+        (this.windTension === 0 && this.lastReportedTension !== 0)
+      ) {
+        this.lastReportedTension = this.windTension;
+        this.windListeners.onWindTensionChange?.(this.windTension);
+      }
+    }
+
+    const wt = this.windTension;
+
+    // 1. Exact Continuous Meshing Clockwork Animation (accelerated 1x -> 4.2x by windTension!)
+    const windSpeedMul = 1.0 + wt * 3.2;
+    const omega = 0.28 * this.animState.gearSpeedMul * windSpeedMul;
     if (this.gearLowerMain) {
       this.gearLowerMain.rotation.y += omega * dt;
     }
@@ -1216,71 +1886,111 @@ export class TreeAssembly {
     }
 
     // 2. Dual-Axis Astrolabe Gimbal Precession around Crystal Heart
-    const astSpeed = 0.32 * (0.55 + 0.75 * this.animState.bloomProgress);
+    const astSpeed = 0.32 * (0.55 + 0.75 * this.animState.bloomProgress) * (1.0 + wt * 2.4);
     if (this.astrolabeOuter) {
       this.astrolabeOuter.rotation.y += astSpeed * dt;
-      this.astrolabeOuter.rotation.x = Math.sin(elapsed * 0.55) * 0.36;
-      this.astrolabeOuter.rotation.z = Math.cos(elapsed * 0.42) * 0.18;
+      this.astrolabeOuter.rotation.x = Math.sin(elapsed * (0.55 + wt * 0.45)) * 0.36;
+      this.astrolabeOuter.rotation.z = Math.cos(elapsed * (0.42 + wt * 0.35)) * 0.18;
     }
     if (this.astrolabeInner) {
       this.astrolabeInner.rotation.y -= astSpeed * 1.48 * dt;
-      this.astrolabeInner.rotation.x = Math.cos(elapsed * 0.78) * 0.52;
-      this.astrolabeInner.rotation.z = Math.sin(elapsed * 0.64) * 0.32;
+      this.astrolabeInner.rotation.x = Math.cos(elapsed * (0.78 + wt * 0.55)) * 0.52;
+      this.astrolabeInner.rotation.z = Math.sin(elapsed * (0.64 + wt * 0.45)) * 0.32;
     }
 
     // 3. Levitating Faceted Crystal Heart spin & living prismatic pulse
     if (this.crystalHeart && this.crystalMaterial) {
-      this.crystalHeart.rotation.y += (0.5 + 0.85 * this.animState.bloomProgress) * dt;
-      this.crystalHeart.position.y = 2.15 + Math.sin(elapsed * 2.1) * (0.012 + 0.016 * this.animState.bloomProgress);
+      this.crystalHeart.rotation.y +=
+        (0.5 + 0.85 * this.animState.bloomProgress) * (1.0 + wt * 1.9) * dt;
+      this.crystalHeart.position.y =
+        2.15 + Math.sin(elapsed * 2.1) * (0.012 + 0.016 * this.animState.bloomProgress);
       const heartBreath = Math.sin(elapsed * 2.4) * (0.08 + 0.18 * this.animState.bloomProgress);
-      this.crystalMaterial.emissiveIntensity = Math.max(0.25, this.animState.crystalEmissive + heartBreath);
+      this.crystalMaterial.emissiveIntensity = Math.max(
+        0.25,
+        this.animState.crystalEmissive + heartBreath + wt * 0.52,
+      );
     }
 
     // 4. Starburst Topper ceremonial spin, ethereal float & shimmer
     if (this.starTopper) {
-      this.starTopper.rotation.y += (0.28 + 0.22 * this.animState.bloomProgress) * dt;
+      this.starTopper.rotation.y +=
+        (0.28 + 0.22 * this.animState.bloomProgress) * (1.0 + wt * 1.35) * dt;
       this.starTopper.position.y = this.animState.topperBaseY + Math.sin(elapsed * 1.6) * 0.014;
       if (this.topperMaterial) {
         const starBreath = Math.sin(elapsed * 2.8) * 0.04;
         this.topperMaterial.emissiveIntensity =
-          this.animState.topperEmissive + starBreath + this.animState.topperPulse * 0.35;
+          this.animState.topperEmissive + starBreath + this.animState.topperPulse * 0.35 + wt * 0.12;
       }
       if (this.topperCoreMaterial) {
         this.topperCoreMaterial.emissiveIntensity =
-          this.animState.topperCoreEmissive + Math.sin(elapsed * 3.4) * 0.18 + this.animState.topperPulse * 0.9;
+          this.animState.topperCoreEmissive +
+          Math.sin(elapsed * 3.4) * 0.18 +
+          this.animState.topperPulse * 0.9 +
+          wt * 0.35;
       }
     }
 
-    // 5. Wind-up key hover glow
+    // 5. Wind-up key hover + tension glow
     if (this.windupKeyMaterial) {
       this.windupKeyMaterial.emissiveIntensity =
-        0.02 + this.animState.windupHoverEmissive * 0.65 + this.animState.bloomProgress * 0.05;
+        0.02 + this.animState.windupHoverEmissive * 0.65 + this.animState.bloomProgress * 0.05 + wt * 0.22;
     }
 
     // 6. Open-state alternating counter-rotation on floating tiers & sweeping ribbons
     const bp = this.animState.bloomProgress;
     if (this.bloomOpen && bp > 0.02) {
+      const driftBoost = 1.0 + wt * 1.8;
       for (const tier of this.tiers) {
-        tier.pivotGroup.rotation.y += tier.spec.rotDir * 0.085 * bp * dt;
+        tier.pivotGroup.rotation.y += tier.spec.rotDir * 0.085 * bp * driftBoost * dt;
       }
-      if (this.ribbonA) this.ribbonA.rotation.y += 0.105 * bp * dt;
-      if (this.ribbonB) this.ribbonB.rotation.y -= 0.075 * bp * dt;
+      if (this.ribbonA) this.ribbonA.rotation.y += 0.105 * bp * driftBoost * dt;
+      if (this.ribbonB) this.ribbonB.rotation.y -= 0.075 * bp * driftBoost * dt;
     }
 
-    // 7. Subtle festive shimmer, hover scale & organic pendulum sway on all 77 ornaments
+    // 7. Damped 2D pendulum spring physics + hover/bounce + glint on all 77 ornaments
+    const subDt = Math.min(dt, 0.033);
     for (const orn of this.ornaments) {
-      const targetScale = orn.baseScale * orn.hoverScale * orn.bounceScale * (1 + orn.waveBoost * 0.09);
+      const targetScale =
+        orn.baseScale * orn.hoverScale * orn.bounceScale * (1 + orn.waveBoost * 0.09);
       const currScale = orn.mesh.scale.x;
       const nextScale = currScale + (targetScale - currScale) * Math.min(1, dt * 16);
       orn.mesh.scale.setScalar(nextScale);
 
-      // Delicate crystalline pendulum micro-sway
-      orn.mesh.rotation.z = Math.sin(elapsed * 1.45 + orn.swayPhase) * 0.032;
-      orn.mesh.rotation.y = orn.restRotY + Math.sin(elapsed * 0.85 + orn.swayPhase) * 0.06;
+      // Keep top hanging loop kissing the pivot even as ornament scales on hover/bounce
+      orn.mesh.position.y = -0.118 * nextScale;
+
+      // Damped harmonic pendulum spring with gentle salon breeze target
+      const breezeX = Math.sin(elapsed * 1.15 + orn.swayPhase) * (0.015 + wt * 0.015);
+      const breezeZ = Math.cos(elapsed * 1.38 + orn.swayPhase * 1.27) * (0.018 + wt * 0.015);
+      const accX = -PENDULUM_STIFFNESS * (orn.angleX - breezeX) - PENDULUM_DAMPING * orn.velX;
+      const accZ = -PENDULUM_STIFFNESS * (orn.angleZ - breezeZ) - PENDULUM_DAMPING * orn.velZ;
+      orn.velX += accX * subDt;
+      orn.velZ += accZ * subDt;
+      orn.angleX = THREE.MathUtils.clamp(orn.angleX + orn.velX * subDt, -PENDULUM_MAX_ANGLE, PENDULUM_MAX_ANGLE);
+      orn.angleZ = THREE.MathUtils.clamp(orn.angleZ + orn.velZ * subDt, -PENDULUM_MAX_ANGLE, PENDULUM_MAX_ANGLE);
+
+      orn.pendulumPivot.rotation.x = orn.angleX;
+      orn.pendulumPivot.rotation.z = orn.angleZ;
+      orn.mesh.rotation.y = orn.restRotY + Math.sin(elapsed * 0.85 + orn.swayPhase) * 0.05;
 
       const shimmer = 0.018 * Math.sin(elapsed * 2.6 + orn.swayPhase * 1.7);
       orn.material.emissiveIntensity =
-        orn.baseEmissive + shimmer + orn.hoverEmissive * 0.58 + orn.waveBoost * 0.85;
+        orn.baseEmissive +
+        shimmer +
+        orn.hoverEmissive * 0.58 +
+        orn.waveBoost * 0.85 +
+        orn.glintBoost * 0.92;
+    }
+
+    // 8. Interactive Couture Gifts hover lift, bounce & metallic ribbon shimmer
+    for (const gift of this.gifts) {
+      gift.group.position.y = gift.restY + gift.hoverLift + gift.bounceY;
+      gift.group.scale.set(
+        1 / Math.sqrt(Math.max(gift.bounceScaleY, 0.5)),
+        gift.bounceScaleY,
+        1 / Math.sqrt(Math.max(gift.bounceScaleY, 0.5)),
+      );
+      gift.ribbonMat.emissiveIntensity = 0.03 + gift.hoverEmissive + gift.burstEmissive;
     }
   }
 
@@ -1298,10 +2008,18 @@ export class TreeAssembly {
 
     this.bloomTimeline?.kill();
     this.paletteTimeline?.kill();
+    this.crystalTimeline?.kill();
+    this.windClickTween?.kill();
     gsap.killTweensOf(this.animState);
 
     for (const orn of this.ornaments) {
       gsap.killTweensOf(orn);
+    }
+    for (const gift of this.gifts) {
+      gsap.killTweensOf(gift);
+    }
+    for (const tex of this.disposableTextures) {
+      tex.dispose();
     }
     for (const geo of this.disposableGeometries) {
       geo.dispose();

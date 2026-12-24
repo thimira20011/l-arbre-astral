@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -33,6 +34,8 @@ const CAMERA_PRESETS_OPEN: Record<CameraPresetId, CameraFraming> = {
 
 const BLOOM_STRENGTH_SCALE = 0.48;
 const BLOOM_OPEN_BOOST = 0.06;
+const BASE_AUTO_ROTATE_SPEED = 0.48;
+const FOG_DENSITY = 0.036;
 
 /**
  * Builds a high-contrast dark-salon haute-joaillerie studio scene for PMREM reflections:
@@ -90,11 +93,16 @@ function createDarkSalonEnvironmentScene(): THREE.Scene {
   return envScene;
 }
 
+/**
+ * 100% seamless spherical 3D-direction sky dome shader.
+ * Evaluated purely from continuous normalized 3D `vec3 d = normalize(vWorldDir)`
+ * (no 2D UV wrap, no atan() seam, no polar pinch, no rectangular masks).
+ */
 const SKY_VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldDir;
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldDir = normalize(wp.xyz);
+    vWorldDir = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
@@ -102,7 +110,9 @@ const SKY_VERTEX_SHADER = /* glsl */ `
 const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSkyTop;
   uniform vec3 uSkyBottom;
-  uniform vec3 uAuroraColor;
+  uniform vec3 uFogColor;
+  uniform vec3 uAuroraPrimary;
+  uniform vec3 uAuroraSecondary;
   uniform float uTime;
   varying vec3 vWorldDir;
 
@@ -112,80 +122,186 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
     return fract((p.x + p.y) * p.z);
   }
 
-  float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+  float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+
+    float n000 = hash31(i + vec3(0.0, 0.0, 0.0));
+    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+
+    float nx00 = mix(n000, n100, f.x);
+    float nx10 = mix(n010, n110, f.x);
+    float nx01 = mix(n001, n101, f.x);
+    float nx11 = mix(n011, n111, f.x);
+
+    float nxy0 = mix(nx00, nx10, f.y);
+    float nxy1 = mix(nx01, nx11, f.y);
+    return mix(nxy0, nxy1, f.z);
   }
 
-  float noise2(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash21(i);
-    float b = hash21(i + vec2(1.0, 0.0));
-    float c = hash21(i + vec2(0.0, 1.0));
-    float d = hash21(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  float fbm3(vec3 p) {
+    float v = 0.0;
+    float a = 0.52;
+    for (int i = 0; i < 4; i++) {
+      v += a * noise3(p);
+      p = p * 2.04 + vec3(7.3, 11.1, 5.7);
+      a *= 0.5;
+    }
+    return v;
   }
 
   void main() {
-    vec3 dir = normalize(vWorldDir);
-    float h = clamp(dir.y, 0.0, 1.0);
+    vec3 d = normalize(vWorldDir);
+    float h = clamp(d.y, 0.0, 1.0);
 
-    // Rich velvet night gradient with soft luminous horizon band
-    float grad = pow(h, 0.58);
+    // Rich midnight zenith-to-horizon twilight gradient melting seamlessly into FogExp2
+    float grad = pow(h, 0.56);
     vec3 col = mix(uSkyBottom, uSkyTop, grad);
-    float horizonGlow = exp(-abs(dir.y - 0.03) * 8.5) * 0.22;
-    col += mix(uSkyBottom, uAuroraColor, 0.28) * horizonGlow;
 
-    // Ethereal high-altitude aurora silk shimmer
-    if (dir.y > 0.02) {
-      float az = atan(dir.z, dir.x);
-      vec2 aUv = vec2(az * 1.45 + uTime * 0.025, dir.y * 3.8 - uTime * 0.018);
-      float w1 = noise2(aUv * 1.6);
-      float w2 = noise2(aUv * 3.1 + vec2(4.2, -uTime * 0.04));
-      float ribbon = smoothstep(0.46, 0.88, w1 * 0.65 + w2 * 0.35);
-      float altMask = smoothstep(0.04, 0.26, dir.y) * smoothstep(0.86, 0.34, dir.y);
-      float curtain = 0.5 + 0.5 * sin(az * 3.0 + w1 * 5.0 + uTime * 0.14);
-      col += uAuroraColor * ribbon * altMask * (0.11 + 0.08 * curtain);
+    // Horizon atmospheric veil matching distant floor fog to the exact bit (zero horizon seam!)
+    float horizonFogMix = smoothstep(0.16, 0.0, d.y);
+    col = mix(col, uFogColor, horizonFogMix);
+
+    // Silky continuous 3D-noise Aurora Borealis curtains (zero atan seam!)
+    float altMask = smoothstep(0.03, 0.24, d.y) * smoothstep(0.88, 0.30, d.y);
+    if (altMask > 0.001) {
+      float t = uTime * 0.055;
+      // Continuous horizontal spherical projection warped by slow 3D FBM
+      vec3 pBase = vec3(d.x * 2.4 + t * 0.7, d.y * 0.85 - t * 0.25, d.z * 2.4 - t * 0.5);
+      float warp = fbm3(pBase);
+
+      // Primary undulating aurora ribbon sheet
+      vec3 pSheet1 = vec3(d.x * 3.6 + warp * 1.45, d.y * 1.35, d.z * 3.6 - warp * 1.25);
+      float n1 = fbm3(pSheet1 + vec3(0.0, -t * 0.35, 0.0));
+      float ribbon1 = smoothstep(0.46, 0.76, n1);
+
+      // Vertical pleated drapery shimmer evaluated continuously in 3D XZ
+      float pleats = 0.55 + 0.45 * noise3(vec3(d.x * 9.5 + warp * 2.2, d.y * 0.65, d.z * 9.5 - warp * 2.2) + vec3(t * 1.1, 0.0, -t * 0.8));
+
+      // Secondary wispy upper aurora veil
+      vec3 pSheet2 = vec3(d.x * 2.8 - warp * 1.1, d.y * 1.8 + t * 0.22, d.z * 2.8 + warp * 1.3);
+      float n2 = fbm3(pSheet2 + vec3(4.2, 1.7, 9.1));
+      float ribbon2 = smoothstep(0.50, 0.80, n2);
+
+      vec3 auroraCol = mix(uAuroraPrimary, uAuroraSecondary, clamp(n2 * 0.95 + (1.0 - h) * 0.25, 0.0, 1.0));
+      float energy = (ribbon1 * pleats * 0.19 + ribbon2 * 0.11) * altMask;
+      col += auroraCol * energy;
     }
 
-    // Crisp multi-layer twinkling celestial starfield
-    if (dir.y > 0.01) {
-      // Layer 1: delicate distant star dust
-      vec3 g1 = dir * 135.0;
+    // Seamless 3D-cell-hashed starfield (zero polar pinch or UV seam)
+    float starMask = smoothstep(0.02, 0.22, d.y);
+    if (starMask > 0.001) {
+      // Layer 1: crisp distant pinpoint stars
+      vec3 g1 = d * 138.0;
       vec3 id1 = floor(g1);
       vec3 lv1 = fract(g1) - 0.5;
       float r1 = hash31(id1);
       if (r1 > 0.968) {
         vec3 jitter = vec3(hash31(id1 + 11.7), hash31(id1 + 27.3), hash31(id1 + 43.1)) - 0.5;
-        float d = length(lv1 - jitter * 0.55);
-        float core = smoothstep(0.16, 0.015, d);
-        float twinkle = 0.55 + 0.45 * sin(uTime * (1.8 + r1 * 3.5) + r1 * 90.0);
+        float dist = length(lv1 - jitter * 0.52);
+        float core = smoothstep(0.15, 0.015, dist);
+        float twinkle = 0.56 + 0.44 * sin(uTime * (1.8 + r1 * 3.4) + r1 * 90.0);
         vec3 starTint = mix(vec3(0.86, 0.92, 1.0), vec3(1.0, 0.91, 0.72), fract(r1 * 41.3));
-        col += starTint * core * twinkle * smoothstep(0.01, 0.18, dir.y) * 0.85;
+        col += starTint * core * twinkle * starMask * 0.78;
       }
 
-      // Layer 2: rarer brighter jewel stars
-      vec3 g2 = dir * 68.0;
+      // Layer 2: rarer luminous jewel stars
+      vec3 g2 = d * 70.0;
       vec3 id2 = floor(g2);
       vec3 lv2 = fract(g2) - 0.5;
       float r2 = hash31(id2 + 19.4);
       if (r2 > 0.986) {
         vec3 jitter = vec3(hash31(id2 + 5.1), hash31(id2 + 13.7), hash31(id2 + 31.9)) - 0.5;
-        float d = length(lv2 - jitter * 0.45);
-        float core = smoothstep(0.13, 0.01, d);
-        float halo = exp(-d * 13.0) * 0.35;
-        float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + r2 * 4.0) + r2 * 130.0);
-        vec3 starTint = mix(vec3(1.0, 0.95, 0.82), uAuroraColor + vec3(0.55), 0.25);
-        col += starTint * (core + halo) * twinkle * smoothstep(0.04, 0.22, dir.y) * 1.15;
+        float dist = length(lv2 - jitter * 0.44);
+        float core = smoothstep(0.12, 0.01, dist);
+        float halo = exp(-dist * 13.0) * 0.30;
+        float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + r2 * 3.8) + r2 * 130.0);
+        vec3 starTint = mix(vec3(1.0, 0.95, 0.84), uAuroraPrimary + vec3(0.45), 0.22);
+        col += starTint * (core + halo) * twinkle * starMask * 1.02;
       }
     }
 
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+/**
+ * Custom linear-HDR dark obsidian Reflector shader:
+ * - Soft 5-tap micro-blur for polished stone feel (never harsh bathroom mirror)
+ * - Radial distance fade so reflection blooms cleanly beneath plinth, gifts & lower skirt
+ * - Exact Exp2 distance fog melting invisibly into the midnight horizon
+ * - No internal tonemapping/colorspace pass (handled once cleanly by EffectComposer OutputPass)
+ */
+const OBSIDIAN_REFLECTOR_SHADER = {
+  name: 'ObsidianReflectorShader',
+  uniforms: {
+    color: { value: null },
+    tDiffuse: { value: null },
+    textureMatrix: { value: null },
+    uFogColor: { value: new THREE.Color(0x0b1228) },
+    uFogDensity: { value: FOG_DENSITY },
+    uFloorBase: { value: new THREE.Color(0x04060d) },
+    uReflectStrength: { value: 0.72 },
+  },
+  vertexShader: /* glsl */ `
+    uniform mat4 textureMatrix;
+    varying vec4 vUv;
+    varying vec3 vWorldPos;
+    varying float vFogDepth;
+
+    void main() {
+      vUv = textureMatrix * vec4(position, 1.0);
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      vec4 mvPos = viewMatrix * wp;
+      vFogDepth = -mvPos.z;
+      gl_Position = projectionMatrix * mvPos;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 color;
+    uniform sampler2D tDiffuse;
+    uniform vec3 uFogColor;
+    uniform float uFogDensity;
+    uniform vec3 uFloorBase;
+    uniform float uReflectStrength;
+
+    varying vec4 vUv;
+    varying vec3 vWorldPos;
+    varying float vFogDepth;
+
+    void main() {
+      // Soft 5-tap stone micro-blur in projected reflection UV space
+      vec2 projUv = clamp(vUv.xy / max(vUv.w, 0.0001), vec2(0.004), vec2(0.996));
+      vec2 texel = vec2(0.0024, 0.0024);
+      vec3 refl = texture2D(tDiffuse, projUv).rgb * 0.36;
+      refl += texture2D(tDiffuse, projUv + vec2(texel.x, 0.0)).rgb * 0.16;
+      refl += texture2D(tDiffuse, projUv - vec2(texel.x, 0.0)).rgb * 0.16;
+      refl += texture2D(tDiffuse, projUv + vec2(0.0, texel.y)).rgb * 0.16;
+      refl += texture2D(tDiffuse, projUv - vec2(0.0, texel.y)).rgb * 0.16;
+
+      // Clamp extreme specular spikes in reflection so obsidian floor stays sleek & dark
+      refl = min(refl, vec3(2.2));
+
+      float r = length(vWorldPos.xz);
+      float radialFade = smoothstep(11.5, 2.2, r);
+      vec3 litObsidian = uFloorBase + refl * color * uReflectStrength * radialFade;
+
+      // Match Three.js FogExp2 exactly so outer radius melts invisibly into horizon
+      float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
+      vec3 finalCol = mix(litObsidian, uFogColor, clamp(fogFactor, 0.0, 1.0));
+
+      gl_FragColor = vec4(finalCol, 1.0);
+    }
+  `,
+};
 
 const FLOOR_HALO_VERTEX_SHADER = /* glsl */ `
   varying vec2 vPos;
@@ -208,7 +324,7 @@ const FLOOR_HALO_FRAGMENT_SHADER = /* glsl */ `
 
     // Subtle glowing salon aura radiating beneath the obsidian plinth
     float innerHalo = exp(-pow(max(r - 1.38, 0.0) / 1.35, 1.55)) * smoothstep(0.95, 1.48, r);
-    float outerWash = exp(-pow(r / 4.2, 2.0)) * 0.28;
+    float outerWash = exp(-pow(r / 4.2, 2.0)) * 0.24;
     float pulse = 0.92 + 0.08 * sin(uTime * 1.65);
 
     // Delicate engraved horological compass ticks & golden concentric hairline rings
@@ -225,11 +341,11 @@ const FLOOR_HALO_FRAGMENT_SHADER = /* glsl */ `
     float cardBand = smoothstep(3.33, 3.36, r) * smoothstep(3.56, 3.52, r);
     float cardinals = pow(max(0.0, cos(ang * 6.0)), 44.0) * cardBand;
 
-    float metalLines = (ring1 * 0.65 + ring2 * 0.42 + ring3 * 0.34 + ring4 * 0.20 + ticks * 0.38 + cardinals * 0.48);
-    float haloEnergy = (innerHalo * (0.11 + 0.36 * uBloomFactor) + outerWash * (0.07 + 0.24 * uBloomFactor)) * pulse;
+    float metalLines = (ring1 * 0.62 + ring2 * 0.40 + ring3 * 0.32 + ring4 * 0.18 + ticks * 0.36 + cardinals * 0.46);
+    float haloEnergy = (innerHalo * (0.10 + 0.34 * uBloomFactor) + outerWash * (0.06 + 0.22 * uBloomFactor)) * pulse;
 
-    vec3 col = uCoreColor * haloEnergy * 0.58 + uRingColor * metalLines * (0.34 + 0.26 * uBloomFactor);
-    float alpha = clamp(haloEnergy * 0.55 + metalLines * 0.48, 0.0, 0.64) * smoothstep(6.4, 4.6, r);
+    vec3 col = uCoreColor * haloEnergy * 0.56 + uRingColor * metalLines * (0.34 + 0.26 * uBloomFactor);
+    float alpha = clamp(haloEnergy * 0.52 + metalLines * 0.46, 0.0, 0.62) * smoothstep(6.2, 4.5, r);
 
     gl_FragColor = vec4(col, alpha);
   }
@@ -254,10 +370,14 @@ export class Stage {
   private readonly skyUniforms: {
     uSkyTop: { value: THREE.Color };
     uSkyBottom: { value: THREE.Color };
-    uAuroraColor: { value: THREE.Color };
+    uFogColor: { value: THREE.Color };
+    uAuroraPrimary: { value: THREE.Color };
+    uAuroraSecondary: { value: THREE.Color };
     uTime: { value: number };
   };
   private readonly floorGroup: THREE.Group;
+  private readonly floorReflector: Reflector;
+  private readonly reflectorFogUniform: { value: THREE.Color };
   private readonly floorHaloUniforms: {
     uCoreColor: { value: THREE.Color };
     uRingColor: { value: THREE.Color };
@@ -279,6 +399,7 @@ export class Stage {
     bloomBoost: 0,
     coreBaseIntensity: 0.35,
     pulseBoost: 0,
+    windTensionBoost: 0,
   };
 
   private currentPreset: CameraPresetId = 'hero';
@@ -299,13 +420,13 @@ export class Stage {
     const width = Math.max(this.container.clientWidth, 1);
     const height = Math.max(this.container.clientHeight, 1);
 
-    // 1. Scene & Atmospheric Exponential Fog (melts obsidian floor smoothly into starry night)
+    // 1. Scene & Atmospheric Exponential Fog (melts floor invisibly into midnight horizon)
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2(palette.fogColor, 0.038);
+    this.fog = new THREE.FogExp2(palette.fogColor, FOG_DENSITY);
     this.scene.fog = this.fog;
 
     // 2. Camera
-    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 120);
+    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 160);
     const hero = CAMERA_PRESETS_CLOSED.hero;
     this.camera.position.set(hero.position[0], hero.position[1], hero.position[2]);
 
@@ -368,14 +489,16 @@ export class Stage {
     const outputPass = new OutputPass();
     this.composer.addPass(outputPass);
 
-    // 6. Custom GLSL Velvet Night Sky Dome
+    // 6. Seamless 3D Spherical Aurora Night Sky Dome (zero rectangular/atan seams!)
     this.skyUniforms = {
       uSkyTop: { value: new THREE.Color(palette.skyTop) },
       uSkyBottom: { value: new THREE.Color(palette.skyBottom) },
-      uAuroraColor: { value: new THREE.Color(palette.coreLightColor) },
+      uFogColor: { value: new THREE.Color(palette.fogColor) },
+      uAuroraPrimary: { value: new THREE.Color(palette.auroraPrimary) },
+      uAuroraSecondary: { value: new THREE.Color(palette.auroraSecondary) },
       uTime: { value: 0 },
     };
-    const skyGeo = new THREE.SphereGeometry(54, 48, 32);
+    const skyGeo = new THREE.SphereGeometry(95, 64, 48);
     const skyMat = new THREE.ShaderMaterial({
       uniforms: this.skyUniforms,
       vertexShader: SKY_VERTEX_SHADER,
@@ -390,27 +513,52 @@ export class Stage {
     this.disposableGeometries.push(skyGeo);
     this.disposableMaterials.push(skyMat);
 
-    // 7. Luxury Obsidian Salon Floor & Inlaid Golden Rings
+    // 7. Luxury Liquid-Obsidian Salon Floor (Real-time Reflector + Shadow Glaze + Brass Rings)
     this.floorGroup = new THREE.Group();
     this.floorGroup.name = 'obsidian_salon_floor';
 
-    const floorGeo = new THREE.CircleGeometry(46, 96);
-    const floorMat = new THREE.MeshPhysicalMaterial({
-      color: 0x05070e,
-      roughness: 0.28,
-      metalness: 0.14,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.22,
-      reflectivity: 0.72,
-      envMapIntensity: 0.34,
+    const reflectorGeo = new THREE.CircleGeometry(62, 128);
+    this.floorReflector = new Reflector(reflectorGeo, {
+      color: 0xd0d9ec,
+      textureWidth: 512,
+      textureHeight: 512,
+      clipBias: 0.003,
+      multisample: maxSamples >= 2 ? 2 : 0,
+      shader: OBSIDIAN_REFLECTOR_SHADER,
     });
-    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.y = 0;
-    floorMesh.receiveShadow = true;
-    this.floorGroup.add(floorMesh);
-    this.disposableGeometries.push(floorGeo);
-    this.disposableMaterials.push(floorMat);
+    this.floorReflector.rotation.x = -Math.PI / 2;
+    this.floorReflector.position.y = 0;
+    this.floorReflector.renderOrder = 0;
+    this.floorReflector.name = 'obsidian_floor_reflector';
+    const reflMat = this.floorReflector.material as THREE.ShaderMaterial;
+    this.reflectorFogUniform = reflMat.uniforms.uFogColor as { value: THREE.Color };
+    this.reflectorFogUniform.value.setHex(palette.fogColor);
+    this.floorGroup.add(this.floorReflector);
+    this.disposableGeometries.push(reflectorGeo);
+
+    // Semi-transparent smoked-obsidian mirror glaze (receives crisp PCF shadows while letting
+    // subtle liquid-obsidian floor reflections shimmer through!)
+    const floorGlazeGeo = new THREE.CircleGeometry(62, 128);
+    const floorGlazeMat = new THREE.MeshPhysicalMaterial({
+      color: 0x05070e,
+      roughness: 0.3,
+      metalness: 0.14,
+      clearcoat: 0.36,
+      clearcoatRoughness: 0.24,
+      reflectivity: 0.65,
+      envMapIntensity: 0.28,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+    });
+    const floorGlazeMesh = new THREE.Mesh(floorGlazeGeo, floorGlazeMat);
+    floorGlazeMesh.rotation.x = -Math.PI / 2;
+    floorGlazeMesh.position.y = 0.0014;
+    floorGlazeMesh.renderOrder = 1;
+    floorGlazeMesh.receiveShadow = true;
+    this.floorGroup.add(floorGlazeMesh);
+    this.disposableGeometries.push(floorGlazeGeo);
+    this.disposableMaterials.push(floorGlazeMat);
 
     // Delicate physical inlaid brass salon rings
     const ringMat = new THREE.MeshPhysicalMaterial({
@@ -432,7 +580,8 @@ export class Stage {
       const rGeo = new THREE.RingGeometry(rIn, rOut, 96);
       const rMesh = new THREE.Mesh(rGeo, ringMat);
       rMesh.rotation.x = -Math.PI / 2;
-      rMesh.position.y = 0.002;
+      rMesh.position.y = 0.0022;
+      rMesh.renderOrder = 2;
       rMesh.receiveShadow = true;
       this.floorGroup.add(rMesh);
       this.brassFloorRings.push(rMesh);
@@ -457,7 +606,8 @@ export class Stage {
     });
     const haloMesh = new THREE.Mesh(haloGeo, haloMat);
     haloMesh.rotation.x = -Math.PI / 2;
-    haloMesh.position.y = 0.0035;
+    haloMesh.position.y = 0.0026;
+    haloMesh.renderOrder = 3;
     this.floorGroup.add(haloMesh);
     this.disposableGeometries.push(haloGeo);
     this.disposableMaterials.push(haloMat);
@@ -512,7 +662,7 @@ export class Stage {
     this.controls.minPolarAngle = 0.14;
     this.controls.maxPolarAngle = Math.PI * 0.482;
     this.controls.autoRotate = true;
-    this.controls.autoRotateSpeed = 0.48;
+    this.controls.autoRotateSpeed = BASE_AUTO_ROTATE_SPEED;
     this.controls.update();
 
     this.onControlStartBound = () => {
@@ -551,6 +701,16 @@ export class Stage {
 
   public setAutoRotate(enabled: boolean): void {
     this.controls.autoRotate = enabled;
+  }
+
+  public setControlsEnabled(enabled: boolean): void {
+    this.controls.enabled = enabled;
+  }
+
+  public setWindTensionBoost(tension: number): void {
+    const t = THREE.MathUtils.clamp(tension, 0, 1);
+    this.bloomState.windTensionBoost = t;
+    this.controls.autoRotateSpeed = BASE_AUTO_ROTATE_SPEED * (1.0 + t * 2.0);
   }
 
   public setCameraPreset(id: CameraPresetId, bloomOpen: boolean): void {
@@ -663,18 +823,19 @@ export class Stage {
     const targetFog = new THREE.Color(palette.fogColor);
     const targetCore = new THREE.Color(palette.coreLightColor);
     const targetRibbon = new THREE.Color(palette.ribbonColor);
-    const targetAurora = new THREE.Color(palette.coreLightColor).lerp(
-      new THREE.Color(palette.foliageSheenColor),
-      0.42,
-    );
+    const targetAuroraPrimary = new THREE.Color(palette.auroraPrimary);
+    const targetAuroraSecondary = new THREE.Color(palette.auroraSecondary);
 
     const scaledBloom = palette.bloomStrength * BLOOM_STRENGTH_SCALE;
 
     if (!animate) {
       this.skyUniforms.uSkyTop.value.copy(targetSkyTop);
       this.skyUniforms.uSkyBottom.value.copy(targetSkyBottom);
-      this.skyUniforms.uAuroraColor.value.copy(targetAurora);
+      this.skyUniforms.uFogColor.value.copy(targetFog);
+      this.skyUniforms.uAuroraPrimary.value.copy(targetAuroraPrimary);
+      this.skyUniforms.uAuroraSecondary.value.copy(targetAuroraSecondary);
       this.fog.color.copy(targetFog);
+      this.reflectorFogUniform.value.copy(targetFog);
       this.coreLight.color.copy(targetCore);
       this.crownLight.color.copy(targetCore);
       this.floorHaloUniforms.uCoreColor.value.copy(targetCore);
@@ -695,8 +856,11 @@ export class Stage {
 
     tl.to(this.skyUniforms.uSkyTop.value, { r: targetSkyTop.r, g: targetSkyTop.g, b: targetSkyTop.b }, 0)
       .to(this.skyUniforms.uSkyBottom.value, { r: targetSkyBottom.r, g: targetSkyBottom.g, b: targetSkyBottom.b }, 0)
-      .to(this.skyUniforms.uAuroraColor.value, { r: targetAurora.r, g: targetAurora.g, b: targetAurora.b }, 0)
+      .to(this.skyUniforms.uFogColor.value, { r: targetFog.r, g: targetFog.g, b: targetFog.b }, 0)
+      .to(this.skyUniforms.uAuroraPrimary.value, { r: targetAuroraPrimary.r, g: targetAuroraPrimary.g, b: targetAuroraPrimary.b }, 0)
+      .to(this.skyUniforms.uAuroraSecondary.value, { r: targetAuroraSecondary.r, g: targetAuroraSecondary.g, b: targetAuroraSecondary.b }, 0)
       .to(this.fog.color, { r: targetFog.r, g: targetFog.g, b: targetFog.b }, 0)
+      .to(this.reflectorFogUniform.value, { r: targetFog.r, g: targetFog.g, b: targetFog.b }, 0)
       .to(this.coreLight.color, { r: targetCore.r, g: targetCore.g, b: targetCore.b }, 0)
       .to(this.crownLight.color, { r: targetCore.r, g: targetCore.g, b: targetCore.b }, 0)
       .to(this.floorHaloUniforms.uCoreColor.value, { r: targetCore.r, g: targetCore.g, b: targetCore.b }, 0)
@@ -717,19 +881,27 @@ export class Stage {
     });
   }
 
+  /** Synchronously renders the current frame via EffectComposer (safe before toDataURL). */
+  public renderNow(): void {
+    if (this.disposed) return;
+    this.controls.update();
+    this.composer.render();
+  }
+
   public update(_dt: number, elapsed: number): void {
     if (this.disposed) return;
 
     this.skyUniforms.uTime.value = elapsed;
     this.floorHaloUniforms.uTime.value = elapsed;
 
-    // Living crystal heartbeat modulation on the core point light
+    // Living crystal heartbeat modulation + wind-up tension glow on core point light
     const breath =
       this.bloomState.factor > 0.02
         ? Math.sin(elapsed * 2.4) * 0.22 * this.bloomState.factor
         : Math.sin(elapsed * 1.4) * 0.05;
+    const windGlow = this.bloomState.windTensionBoost * 0.85;
     this.coreLight.intensity =
-      this.bloomState.coreBaseIntensity + breath + this.bloomState.pulseBoost;
+      this.bloomState.coreBaseIntensity + breath + this.bloomState.pulseBoost + windGlow;
 
     this.controls.update();
     this.composer.render();
@@ -752,6 +924,8 @@ export class Stage {
 
     this.controls.removeEventListener('start', this.onControlStartBound);
     this.controls.dispose();
+
+    this.floorReflector.dispose();
 
     for (const geo of this.disposableGeometries) {
       geo.dispose();

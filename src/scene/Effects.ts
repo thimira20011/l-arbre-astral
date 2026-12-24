@@ -9,55 +9,40 @@ const SNOW_COUNT = 2400;
 const MOTE_COUNT = 160;
 const BURST_POOL_SIZE = 384;
 
+const SNOW_MAX_H = 11.8;
+const SNOW_MIN_H = 0.05;
+
+/**
+ * Creamy optical Gaussian lens bokeh snowfall shader:
+ * - Luminous translucent core tapering smoothly to 0.0 at edge (zero hard gray donut ring!)
+ * - Supports live per-particle CPU snow-globe vortex wake positions & smooth density culling.
+ */
 const SNOW_VERTEX_SHADER = /* glsl */ `
-  attribute float aPhase;
   attribute float aSize;
-  attribute float aSpeed;
   attribute float aRank;
 
-  uniform float uTime;
   uniform float uDensity;
-  uniform float uFallMul;
-  uniform float uSwirlMul;
   uniform float uPixelRatio;
 
   varying float vAlpha;
-  varying float vBokehSoft;
+  varying float vSoftness;
 
   void main() {
-    // Smoothly cull particles above active snow density threshold
     float rankMask = smoothstep(uDensity + 0.04, uDensity - 0.04, aRank);
 
-    // Continuous vertical wrap in [0.05 .. 11.8]
-    float maxH = 11.8;
-    float fallDist = uTime * aSpeed * uFallMul;
-    float y = mod(position.y - fallDist, maxH) + 0.05;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    float dist = max(-mvPos.z, 0.65);
 
-    // Gentle sinusoidal breeze + blizzard swirl around salon axis
-    float swirlAngle = uTime * (0.06 + 0.18 * uSwirlMul) * (0.6 + 0.4 * sin(aPhase)) + aPhase;
-    float baseR = length(position.xz);
-    float baseAng = atan(position.z, position.x);
-    float ang = baseAng + swirlAngle * 0.14;
-    float wobble = sin(uTime * (0.7 + aSpeed * 0.45) + aPhase * 6.283) * (0.22 + 0.45 * uSwirlMul);
+    // Gentle optical depth-of-field bokeh expansion for foreground snowflakes
+    float nearFactor = smoothstep(5.4, 1.4, dist);
+    float dofBoost = 1.0 + nearFactor * 1.45;
+    gl_PointSize = clamp(aSize * dofBoost * uPixelRatio * (175.0 / dist), 1.5, 52.0);
 
-    vec3 pos = vec3(
-      (baseR + wobble) * cos(ang),
-      y,
-      (baseR + wobble) * sin(ang)
-    );
-
-    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    float dist = max(-mvPos.z, 0.6);
-
-    // Depth-of-field bokeh size grows softly for near-camera flakes
-    float dofBoost = 1.0 + smoothstep(5.5, 1.4, dist) * 1.65;
-    gl_PointSize = clamp(aSize * dofBoost * uPixelRatio * (185.0 / dist), 1.5, 58.0);
-
-    // Soft top/floor fade + optical DOF alpha reduction for huge foreground bokeh
-    float edgeFade = smoothstep(0.05, 0.9, y) * smoothstep(maxH, maxH - 1.5, y);
-    float dofFade = mix(0.85, 0.34, smoothstep(4.5, 1.4, dist));
-    vAlpha = rankMask * edgeFade * dofFade * smoothstep(0.0, 0.08, uDensity);
-    vBokehSoft = smoothstep(5.2, 1.6, dist);
+    // Smooth floor & ceiling fade + gentle opacity reduction on huge near-lens bokeh
+    float edgeFade = smoothstep(0.05, 0.95, position.y) * smoothstep(11.8, 10.2, position.y);
+    float dofAlpha = mix(0.84, 0.24, nearFactor);
+    vAlpha = rankMask * edgeFade * dofAlpha * smoothstep(0.0, 0.08, uDensity);
+    vSoftness = nearFactor;
 
     gl_Position = projectionMatrix * mvPos;
   }
@@ -66,7 +51,7 @@ const SNOW_VERTEX_SHADER = /* glsl */ `
 const SNOW_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSnowTint;
   varying float vAlpha;
-  varying float vBokehSoft;
+  varying float vSoftness;
 
   void main() {
     if (vAlpha <= 0.004) discard;
@@ -74,13 +59,13 @@ const SNOW_FRAGMENT_SHADER = /* glsl */ `
     float d = length(uv);
     if (d > 0.5) discard;
 
-    // Optical bokeh disk: creamy center + subtle luminous outer aperture ring when out-of-focus
-    float softCore = smoothstep(0.5, 0.08, d);
-    float apertureRing = smoothstep(0.5, 0.38, d) * smoothstep(0.24, 0.40, d) * 0.42 * vBokehSoft;
-    float shape = mix(pow(softCore, 1.55), softCore * 0.72 + apertureRing, vBokehSoft);
+    // Creamy Gaussian optical lens bokeh falloff (no hard outer ring or flat disc edge!)
+    float gaussianCore = exp(-d * d * mix(16.0, 7.8, vSoftness));
+    float smoothFeather = pow(smoothstep(0.5, 0.0, d), mix(2.2, 1.55, vSoftness));
+    float shape = gaussianCore * 0.68 + smoothFeather * 0.36;
 
-    vec3 col = mix(vec3(0.95, 0.97, 1.0), uSnowTint, 0.18);
-    gl_FragColor = vec4(col, shape * vAlpha);
+    vec3 col = mix(vec3(0.96, 0.98, 1.0), uSnowTint, 0.16);
+    gl_FragColor = vec4(col, clamp(shape, 0.0, 1.0) * vAlpha);
   }
 `;
 
@@ -108,7 +93,7 @@ const MOTE_VERTEX_SHADER = /* glsl */ `
     float twinkle = 0.45 + 0.55 * sin(uTime * (2.1 + fract(aPhase) * 2.6) + aPhase * 19.0);
     vTwinkle = twinkle;
     float edgeFade = smoothstep(0.35, 1.1, pos.y) * smoothstep(6.75, 5.4, pos.y);
-    vAlpha = edgeFade * twinkle * (0.48 + 0.36 * uBloomBoost);
+    vAlpha = edgeFade * twinkle * (0.45 + 0.38 * uBloomBoost);
 
     gl_PointSize = clamp(aSize * (0.85 + 0.3 * twinkle) * uPixelRatio * (135.0 / dist), 1.5, 28.0);
     gl_Position = projectionMatrix * mvPos;
@@ -226,18 +211,29 @@ export class Effects {
   private readonly tempQuat = new THREE.Quaternion();
   private readonly activeWaves: ActiveSparkleWave[] = [];
 
-  // Bokeh Snowfall & Ambient Motes
+  // Creamy Bokeh Snowfall + Inertial Snow Globe Cursor Wake
   private readonly snowPoints: THREE.Points;
   private readonly snowGeo: THREE.BufferGeometry;
   private readonly snowMat: THREE.ShaderMaterial;
+  private readonly snowPositions: Float32Array;
+  private readonly snowWakeVel: Float32Array;
+  private readonly snowPhases: Float32Array;
+  private readonly snowSpeeds: Float32Array;
+  private readonly snowState = {
+    density: 0.375, // Gentle (~900 flakes)
+    fallMul: 1.0,
+    swirlMul: 0.35,
+  };
   private readonly snowUniforms: {
-    uTime: { value: number };
     uDensity: { value: number };
-    uFallMul: { value: number };
-    uSwirlMul: { value: number };
     uPixelRatio: { value: number };
     uSnowTint: { value: THREE.Color };
   };
+  private readonly wakePos = new THREE.Vector3(0, -100, 0);
+  private readonly wakeVel = new THREE.Vector3(0, 0, 0);
+  private wakeEnergy = 0;
+
+  // Warm Golden Ambient Salon Motes
   private readonly motePoints: THREE.Points;
   private readonly moteGeo: THREE.BufferGeometry;
   private readonly moteMat: THREE.ShaderMaterial;
@@ -273,7 +269,6 @@ export class Effects {
     this.tree = tree;
     this.onSparkleCrownHit = onSparkleCrownHit;
 
-    // Seed palette color bank (6 slots normalized)
     for (let i = 0; i < 6; i++) {
       const hex = initialPalette.lightColors[i % initialPalette.lightColors.length];
       this.currentLightColors.push(new THREE.Color(hex));
@@ -289,12 +284,14 @@ export class Effects {
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    // 2. Depth-of-Field Bokeh Snowfall
+    // 2. Creamy Optical Bokeh Snowfall + Inertial Cursor Wake Buffers
+    this.snowPositions = new Float32Array(SNOW_COUNT * 3);
+    this.snowWakeVel = new Float32Array(SNOW_COUNT * 3);
+    this.snowPhases = new Float32Array(SNOW_COUNT);
+    this.snowSpeeds = new Float32Array(SNOW_COUNT);
+
     this.snowUniforms = {
-      uTime: { value: 0 },
-      uDensity: { value: 0.375 }, // Gentle (~900 flakes)
-      uFallMul: { value: 1.0 },
-      uSwirlMul: { value: 0.35 },
+      uDensity: { value: this.snowState.density },
       uPixelRatio: { value: dpr },
       uSnowTint: { value: new THREE.Color(initialPalette.coreLightColor) },
     };
@@ -380,7 +377,6 @@ export class Effects {
     this.burstPoints.frustumCulled = false;
     this.scene.add(this.burstPoints);
 
-    // Keep fairy lights seamlessly locked to tier surfaces during Clockwork Bloom unfurling
     this.tree.setTierScaleChangeListener(() => this.syncTierScales());
   }
 
@@ -397,7 +393,6 @@ export class Effects {
 
       const bulbs: FairyBulbMeta[] = [];
 
-      // Distribute bulbs along a lush double-helix garland hugging the sculpted scalloped boughs
       const turns = tIdx === 6 ? 1.85 : 1.55;
       for (let i = 0; i < count; i++) {
         const strand = i % 2;
@@ -407,7 +402,8 @@ export class Effects {
           u * Math.PI * 2 * turns + strand * Math.PI + spec.phase0 + tIdx * 0.72;
         const pt = evaluateTierSurfacePoint(spec, tHeight, thetaS, 0.022);
 
-        const baseScale = THREE.MathUtils.lerp(0.0195, 0.0135, tIdx / 6) * (0.9 + ((i * 19) % 5) * 0.05);
+        const baseScale =
+          THREE.MathUtils.lerp(0.0195, 0.0135, tIdx / 6) * (0.9 + ((i * 19) % 5) * 0.05);
         const restLocalPos = new THREE.Vector3(pt.x, pt.y, pt.z);
         const colorIndex = (globalBulbIdx * 5 + strand * 2 + tIdx) % 6;
 
@@ -443,33 +439,28 @@ export class Effects {
   }
 
   private createSnowGeometry(): THREE.BufferGeometry {
-    const positions = new Float32Array(SNOW_COUNT * 3);
-    const phases = new Float32Array(SNOW_COUNT);
     const sizes = new Float32Array(SNOW_COUNT);
-    const speeds = new Float32Array(SNOW_COUNT);
     const ranks = new Float32Array(SNOW_COUNT);
 
     for (let i = 0; i < SNOW_COUNT; i++) {
-      // Deterministic-ish well-spread cylindrical distribution around salon
-      const r = 1.1 + Math.sqrt(Math.random()) * 11.4;
+      const r = 1.0 + Math.sqrt(Math.random()) * 11.4;
       const theta = Math.random() * Math.PI * 2;
-      positions[i * 3] = r * Math.cos(theta);
-      positions[i * 3 + 1] = Math.random() * 11.8;
-      positions[i * 3 + 2] = r * Math.sin(theta);
+      this.snowPositions[i * 3] = r * Math.cos(theta);
+      this.snowPositions[i * 3 + 1] = SNOW_MIN_H + Math.random() * (SNOW_MAX_H - SNOW_MIN_H);
+      this.snowPositions[i * 3 + 2] = r * Math.sin(theta);
 
-      phases[i] = Math.random() * 100.0;
-      // Varied sizes: delicate snow specks + occasional velvety large bokeh discs
-      const bigBokeh = Math.random() > 0.86 ? 1.85 : 1.0;
-      sizes[i] = (0.045 + Math.random() * 0.068) * bigBokeh;
-      speeds[i] = 0.28 + Math.random() * 0.42;
+      this.snowPhases[i] = Math.random() * Math.PI * 2;
+      const bigBokeh = Math.random() > 0.88 ? 1.65 : 1.0;
+      sizes[i] = (0.042 + Math.random() * 0.062) * bigBokeh;
+      this.snowSpeeds[i] = 0.28 + Math.random() * 0.42;
       ranks[i] = i / SNOW_COUNT;
     }
 
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    const posAttr = new THREE.BufferAttribute(this.snowPositions, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
     geo.setAttribute('aRank', new THREE.BufferAttribute(ranks, 1));
     return geo;
   }
@@ -494,6 +485,19 @@ export class Effects {
     geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     return geo;
+  }
+
+  /**
+   * Injects a smooth snow-globe cursor wake force in 3D salon coordinates so sweeping
+   * or dragging the pointer swirls nearby snowflakes like a luxury glass snow globe.
+   */
+  public applyCursorWake(worldPos: THREE.Vector3, worldVel: THREE.Vector3): void {
+    this.wakePos.lerp(worldPos, 0.55);
+    this.wakeVel.lerp(worldVel, 0.5);
+    const speed = worldVel.length();
+    if (speed > 0.05) {
+      this.wakeEnergy = Math.min(1.0, this.wakeEnergy + Math.min(speed * 0.14, 0.45));
+    }
   }
 
   public syncTierScales(): void {
@@ -532,10 +536,13 @@ export class Effects {
     const target = config[level];
 
     this.snowTween = gsap
-      .timeline({ defaults: { duration: 1.1, ease: 'power2.inOut' } })
-      .to(this.snowUniforms.uDensity, { value: target.density }, 0)
-      .to(this.snowUniforms.uFallMul, { value: target.fallMul }, 0)
-      .to(this.snowUniforms.uSwirlMul, { value: target.swirlMul }, 0);
+      .timeline({
+        defaults: { duration: 1.1, ease: 'power2.inOut' },
+        onUpdate: () => {
+          this.snowUniforms.uDensity.value = this.snowState.density;
+        },
+      })
+      .to(this.snowState, { density: target.density, fallMul: target.fallMul, swirlMul: target.swirlMul }, 0);
   }
 
   public applyPalette(palette: PaletteConfig, animate = true): void {
@@ -580,7 +587,6 @@ export class Effects {
       speed: (crownY + 0.55) / 1.45,
       triggeredCrown: false,
     });
-    // Keep wave queue lean
     if (this.activeWaves.length > 4) {
       this.activeWaves.shift();
     }
@@ -599,7 +605,6 @@ export class Effects {
       const p = this.burstPool[this.burstCursor];
       this.burstCursor = (this.burstCursor + 1) % BURST_POOL_SIZE;
 
-      // Spherical starburst direction with gentle upward festive buoyancy
       const u = Math.random() * 2 - 1;
       const phi = Math.random() * Math.PI * 2;
       const sinTheta = Math.sqrt(Math.max(0, 1 - u * u));
@@ -616,7 +621,6 @@ export class Effects {
       p.maxAge = 0.65 + Math.random() * 0.65;
       p.size = 0.055 + Math.random() * 0.075;
 
-      // Mix between requested jewel/gold hue and warm diamond-white glint
       const glint = Math.random() * 0.55;
       p.r = THREE.MathUtils.lerp(baseCol.r, 1.0, glint);
       p.g = THREE.MathUtils.lerp(baseCol.g, 0.96, glint);
@@ -628,14 +632,108 @@ export class Effects {
     if (this.disposed) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.snowUniforms.uTime.value = elapsed;
+    const windTension = this.tree.getWindTension();
+
     this.snowUniforms.uPixelRatio.value = dpr;
     this.moteUniforms.uTime.value = elapsed;
     this.moteUniforms.uPixelRatio.value = dpr;
-    this.moteUniforms.uBloomBoost.value = this.tree.getBloomProgress();
+    this.moteUniforms.uBloomBoost.value = Math.min(
+      1.35,
+      this.tree.getBloomProgress() + windTension * 0.45,
+    );
     this.burstMat.uniforms.uPixelRatio.value = dpr;
 
-    // 1. Advance active upward Sparkle Waves
+    // 1. Update Snowfall + Inertial Snow Globe Cursor Wake Vortex
+    if (this.snowState.density > 0.005) {
+      const activeCount = Math.min(
+        SNOW_COUNT,
+        Math.ceil((this.snowState.density + 0.05) * SNOW_COUNT),
+      );
+      const fallMul = this.snowState.fallMul;
+      const swirlMul = this.snowState.swirlMul;
+      const wakeDrag = Math.exp(-dt * 1.65);
+      const hasWake = this.wakeEnergy > 0.015;
+      const wpx = this.wakePos.x;
+      const wpy = this.wakePos.y;
+      const wpz = this.wakePos.z;
+      const wvx = this.wakeVel.x;
+      const wvy = this.wakeVel.y;
+      const wvz = this.wakeVel.z;
+      const wE = this.wakeEnergy;
+      const spanH = SNOW_MAX_H - SNOW_MIN_H;
+
+      for (let i = 0; i < activeCount; i++) {
+        const i3 = i * 3;
+        let x = this.snowPositions[i3];
+        let y = this.snowPositions[i3 + 1];
+        let z = this.snowPositions[i3 + 2];
+
+        let wx = this.snowWakeVel[i3];
+        let wy = this.snowWakeVel[i3 + 1];
+        let wz = this.snowWakeVel[i3 + 2];
+
+        // Snow Globe Cursor Wake: soft tangential vortex + directional push near pointer
+        if (hasWake) {
+          const dx = x - wpx;
+          const dy = y - wpy;
+          const dz = z - wpz;
+          const distSq = dx * dx + dy * dy + dz * dz;
+          if (distSq < 8.5) {
+            const falloff = Math.exp(-distSq * 0.42) * wE;
+            // Swirl perpendicular around vertical axis + follow cursor drift
+            const swirlX = -dz * 1.15;
+            const swirlZ = dx * 1.15;
+            wx += (wvx * 0.72 + swirlX * 0.55) * falloff * dt * 8.0;
+            wy += (wvy * 0.58 + 0.55) * falloff * dt * 7.5;
+            wz += (wvz * 0.72 + swirlZ * 0.55) * falloff * dt * 8.0;
+          }
+        }
+
+        // Ambient spiral salon breeze + vertical snowfall
+        const ph = this.snowPhases[i];
+        const spd = this.snowSpeeds[i];
+        const breezeX = Math.sin(elapsed * (0.55 + spd * 0.35) + ph) * (0.14 + 0.45 * swirlMul);
+        const breezeZ = Math.cos(elapsed * (0.48 + spd * 0.32) + ph * 1.3) * (0.14 + 0.45 * swirlMul);
+
+        // Gentle circular blizzard drift around tree center
+        const swirlRate = (0.04 + 0.18 * swirlMul) * dt;
+        const rotX = -z * swirlRate;
+        const rotZ = x * swirlRate;
+
+        x += (breezeX + wx) * dt + rotX;
+        y += (-spd * fallMul + wy) * dt;
+        z += (breezeZ + wz) * dt + rotZ;
+
+        // Cylindrical wrapping inside the winter salon
+        if (y < SNOW_MIN_H) {
+          y += spanH;
+        } else if (y > SNOW_MAX_H) {
+          y -= spanH;
+        }
+
+        const rSq = x * x + z * z;
+        if (rSq > 164.0) {
+          const inv = 11.2 / Math.sqrt(rSq);
+          x *= -inv * 0.85;
+          z *= -inv * 0.85;
+        }
+
+        this.snowPositions[i3] = x;
+        this.snowPositions[i3 + 1] = y;
+        this.snowPositions[i3 + 2] = z;
+
+        this.snowWakeVel[i3] = wx * wakeDrag;
+        this.snowWakeVel[i3 + 1] = wy * wakeDrag;
+        this.snowWakeVel[i3 + 2] = wz * wakeDrag;
+      }
+
+      this.wakeEnergy *= Math.exp(-dt * 4.5);
+      this.wakeVel.multiplyScalar(Math.exp(-dt * 5.0));
+
+      (this.snowGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
+
+    // 2. Advance active upward Sparkle Waves
     const crownY = this.tree.getCrownHeight();
     for (let i = this.activeWaves.length - 1; i >= 0; i--) {
       const w = this.activeWaves[i];
@@ -650,8 +748,9 @@ export class Effects {
       }
     }
 
-    // 2. Update HDR twinkle & ascending sparkle wave across all 264 helical fairy lights
-    const bloomLift = 1.0 + this.tree.getBloomProgress() * 0.28;
+    // 3. Update HDR twinkle & ascending sparkle wave across all 264 helical fairy lights
+    const bloomLift = 1.0 + this.tree.getBloomProgress() * 0.28 + windTension * 0.42;
+    const twinkleTimeMul = 1.0 + windTension * 0.85;
     const hasWaves = this.activeWaves.length > 0;
 
     for (const rig of this.fairyRigs) {
@@ -664,11 +763,10 @@ export class Effects {
         const b = rig.bulbs[i];
         const baseColor = this.currentLightColors[b.colorIndex];
 
-        // Multi-harmonic organic twinkle
         const osc =
           0.5 +
-          0.35 * Math.sin(elapsed * b.twinkleSpeed + b.twinklePhase) +
-          0.15 * Math.sin(elapsed * b.twinkleSpeed * 1.9 + b.twinklePhase * 1.4);
+          0.35 * Math.sin(elapsed * b.twinkleSpeed * twinkleTimeMul + b.twinklePhase) +
+          0.15 * Math.sin(elapsed * b.twinkleSpeed * 1.9 * twinkleTimeMul + b.twinklePhase * 1.4);
 
         let waveGlow = 0;
         if (hasWaves) {
@@ -694,13 +792,13 @@ export class Effects {
       }
     }
 
-    // 3. Ripple ascending sparkle wave shimmer across all 77 ornaments
+    // 4. Ripple ascending sparkle wave shimmer across all 77 ornaments
     for (const orn of this.tree.ornaments) {
       let targetWave = 0;
       if (hasWaves) {
         const tier = this.tree.tiers[orn.tierIndex];
         if (tier) {
-          const worldY = tier.pivotGroup.position.y + orn.mesh.position.y;
+          const worldY = tier.pivotGroup.position.y + orn.pendulumPivot.position.y;
           for (const w of this.activeWaves) {
             const dy = worldY - w.y;
             const band = Math.exp(-(dy * dy) / 0.34);
@@ -711,7 +809,7 @@ export class Effects {
       orn.waveBoost += (targetWave - orn.waveBoost) * Math.min(1, dt * 14);
     }
 
-    // 4. Advance pooled golden stardust burst particles
+    // 5. Advance pooled golden stardust burst particles
     let anyBurstDirty = false;
     const drag = Math.exp(-dt * 2.4);
 
@@ -730,7 +828,7 @@ export class Effects {
       }
 
       p.vx *= drag;
-      p.vy = p.vy * drag - 1.35 * dt; // Gentle gravity
+      p.vy = p.vy * drag - 1.35 * dt;
       p.vz *= drag;
       p.x += p.vx * dt;
       p.y = Math.max(0.02, p.y + p.vy * dt);

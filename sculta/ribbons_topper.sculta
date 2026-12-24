@@ -17,17 +17,16 @@ _rib_prof = [
 ]
 
 # Smooth double-helix couture drape path (2.5 graceful turns from z=0.76m to z=4.16m)
-# Outer envelope clearance: stays strictly outside every tier's scalloped bough tips (zero clipping!),
-# then gracefully curves inward near the crown neck (z=3.7..4.16m) with clean clearance outside tier_7!
+# Round 2 outer envelope clearance: guaranteed +0.085m to +0.120m inner-edge air gap
+# strictly outside every scalloped tier lobe tip (zero grazing/hugging!), tucking cleanly below star_topper.
 n_ctrl = 48
 z_start = 0.76
 z_end = 4.16
 turns = 2.48
 
 def rib_r(u) = (
-  (1.79 - 0.400 * ((z_start + (z_end - z_start) * u) - 0.52))
-  - 0.105 * (u * u * u * u * u)
-  + 0.022 * sin(6 * pi * u)
+  1.710 - 1.265 * u - 0.175 * (u * u * u)
+  + 0.012 * sin(6 * pi * u)
 )
 
 def helix_ctrl(phase_offset) = [

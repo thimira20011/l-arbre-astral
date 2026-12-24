@@ -1,10 +1,22 @@
-# L'Arbre Astral (Holiday 2026) — Module 6: Luxury Couture Gift Boxes
-# 5 varied luxury gift boxes (`gift_1` .. `gift_5`) arranged on the floor (z0=0) around the plinth
-# (plinth base r=1.45m; gifts sit at radial distances 1.92m .. 2.08m with generous clearance from plinth,
-# from each other, and leaving the +X lane 100% open for the interactive brass `windup_key`!)
+# L'Arbre Astral (Holiday 2026) — Module 6: Luxury Couture Gift Boxes (Round 2 Split Box + Metallic Ribbon)
+# 5 varied luxury gift boxes grouped under `gift_1` .. `gift_5` (all `pivot("base")` on floor Y=0):
+#   Each group contains TWO distinct watertight meshes with distinct named materials and 2mm seating clearance:
+#     - `gift_k_box`    (`gift_wrap_k` matte velvet paper): beveled box body + fitted overhanging lid
+#     - `gift_k_ribbon` (`gift_ribbon_gold` metallic champagne satin): crossed exterior wrap bands + sculpted 6-loop bow
+#
+# FLOOR FOOTPRINTS (exported Three.js Y-up coordinates, floor Y = 0):
+#   - `gift_1` (square ruby):         center=( 0.90, 0,  1.70), rotY=+18 deg, box=0.522x0.522m (halfW=0.261, halfD=0.261), h=0.440m (bow top 0.551m)
+#   - `gift_2` (tall sapphire):       center=(-0.92, 0,  1.73), rotY=-24 deg, box=0.382x0.382m (halfW=0.191, halfD=0.191), h=0.620m (bow top 0.720m)
+#   - `gift_3` (cylindrical hatbox):  center=( 0.07, 0,  2.08), rotY=+12 deg, cylinder r=0.294m (halfW=0.294, halfD=0.294), h=0.382m (bow top 0.487m)
+#   - `gift_4` (wide emerald):        center=(-1.88, 0,  0.86), rotY=+32 deg, box=0.642x0.462m (halfW=0.321, halfD=0.231), h=0.260m (bow top 0.367m)
+#   - `gift_5` (medium amethyst):     center=( 1.12, 0, -1.60), rotY=-34 deg, box=0.442x0.402m (halfW=0.221, halfD=0.201), h=0.380m (bow top 0.481m)
 
-# Sculpted 4-loop satin ribbon bow + center knot + draped tails macro (centered at (0,0,z_top))
-_bow_prof = [
+_g_gap = 0.002
+_g_rib_t = 0.014
+_g_rib_w = 0.058
+
+# Sculpted 6-loop satin ribbon bow + center knot macro (centered at (0,0,z_top))
+_g_bow_prof = [
   (-0.024,  0.000),
   (-0.015,  0.008),
   ( 0.015,  0.008),
@@ -15,7 +27,7 @@ _bow_prof = [
 
 def bow_loop(ang_deg, span=0.115, peak=0.082) = (
   sweep(
-    _bow_prof,
+    _g_bow_prof,
     nurbs([
       (0.000, 0.000, 0.006),
       (span * 0.45, 0.000, peak * 1.15),
@@ -42,28 +54,51 @@ def make_bow(z_top, s=1.0) = (
   | move(0, 0, z_top)
 )
 
-# Luxury rectangular gift box with beveled edges, fitted lid rim, crossed satin ribbons & sculpted bow
-def make_rect_gift(w, d, h, lid_h, bow_s, px, py, rz_deg, mat_name, col) = (
+# Macro: beveled box + overhanging fitted lid (matte velvet wrapping paper)
+def make_rect_box(w, d, h, lid_h, px, py, rz_deg, mat_name, col) = (
   box(w, d, h - lid_h + 0.01, z0=0)
   | bevel(vertical, 0.016, segs=2)
   | add(box(w + 0.022, d + 0.022, lid_h, z0=h - lid_h) | bevel(all, 0.010, segs=2))
-  | add(box(w + 0.036, 0.056, h + 0.010, z0=0.002) | bevel(all, 0.006, segs=1))
-  | add(box(0.056, d + 0.036, h + 0.010, z0=0.002) | bevel(all, 0.006, segs=1))
-  | add(make_bow(h + 0.006, bow_s))
   | rot(0, 0, rz_deg)
   | move(px, py, 0)
-  | mat(mat_name, color=col, metallic=0.26, roughness=0.34)
+  | mat(mat_name, color=col, metallic=0.06, roughness=0.72)
   | smooth(32)
   | pivot("base")
 )
 
-# 1. `gift_1`: Square Ruby Velvet Couture Box (front-right in Three.js [+0.90, 0, +1.70])
-gift_1 = make_rect_gift(0.50, 0.50, 0.44, 0.10, 1.05, 0.90, -1.70, 18, "gift_ruby", (0.64, 0.10, 0.18))
+# Macro: non-intersecting exterior crossed satin ribbon wrap + sculpted 6-loop couture bow
+def make_rect_ribbon(w, d, h, lid_h, bow_s, px, py, rz_deg) = (
+  (
+    box(w + 0.022 + 2 * _g_gap + 2 * _g_rib_t, _g_rib_w, h + _g_gap + _g_rib_t, z0=0.002)
+    | bevel(all, 0.004, segs=1)
+    | add(
+        box(_g_rib_w, d + 0.022 + 2 * _g_gap + 2 * _g_rib_t, h + _g_gap + _g_rib_t, z0=0.002)
+        | bevel(all, 0.004, segs=1)
+      )
+  )
+  | cut(
+      box(w + 2 * _g_gap, d + 2 * _g_gap, h - lid_h + 0.02, z0=-0.02)
+      | add(box(w + 0.022 + 2 * _g_gap, d + 0.022 + 2 * _g_gap, lid_h + _g_gap, z0=h - lid_h - _g_gap))
+    )
+  | add(make_bow(h + _g_gap + _g_rib_t - 0.004, bow_s))
+  | rot(0, 0, rz_deg)
+  | move(px, py, 0)
+  | mat("gift_ribbon_gold", color=(0.95, 0.82, 0.46), metallic=0.92, roughness=0.18)
+  | smooth(32)
+  | pivot("base")
+)
 
-# 2. `gift_2`: Tall Royal Sapphire Perfume Tower Box (front-left in Three.js [-0.92, 0, +1.73])
-gift_2 = make_rect_gift(0.36, 0.36, 0.62, 0.11, 0.90, -0.92, -1.73, -24, "gift_sapphire", (0.10, 0.22, 0.54))
+# 1. `gift_1`: Square Ruby Velvet Couture Box (Three.js [0.90, 0, 1.70], rotY=+18 deg)
+gift_1_box    = make_rect_box(0.50, 0.50, 0.44, 0.10, 0.90, -1.70, 18, "gift_wrap_1", (0.64, 0.10, 0.18))
+gift_1_ribbon = make_rect_ribbon(0.50, 0.50, 0.44, 0.10, 1.05, 0.90, -1.70, 18)
+group("gift_1", ["gift_1_box", "gift_1_ribbon"], pivot="base")
 
-# 3. `gift_3`: Parisian Cylindrical Champagne-Pearl Hatbox (front-center foreground in Three.js [+0.07, 0, +2.08])
+# 2. `gift_2`: Tall Royal Sapphire Perfume Tower Box (Three.js [-0.92, 0, 1.73], rotY=-24 deg)
+gift_2_box    = make_rect_box(0.36, 0.36, 0.62, 0.11, -0.92, -1.73, -24, "gift_wrap_2", (0.10, 0.22, 0.54))
+gift_2_ribbon = make_rect_ribbon(0.36, 0.36, 0.62, 0.11, 0.90, -0.92, -1.73, -24)
+group("gift_2", ["gift_2_box", "gift_2_ribbon"], pivot="base")
+
+# 3. `gift_3`: Parisian Cylindrical Champagne-Pearl Hatbox (Three.js [0.07, 0, 2.08], rotY=+12 deg)
 _hat_body = cyl(0.275, 0.300, segs=40, z0=0)
 _hat_lid = revolve([
   (0.000, 0.285),
@@ -72,22 +107,45 @@ _hat_lid = revolve([
   (0.284, 0.382),
   (0.000, 0.382)
 ], segs=40)
-_hat_rib_a = box(0.600, 0.054, 0.390, z0=0.002) | bevel(all, 0.006, segs=1)
-_hat_rib_b = box(0.054, 0.600, 0.390, z0=0.002) | bevel(all, 0.006, segs=1)
 
-gift_3 = _hat_body
+gift_3_box = _hat_body
   | add(_hat_lid)
-  | add(_hat_rib_a)
-  | add(_hat_rib_b)
-  | add(make_bow(0.386, 1.00))
   | rot(0, 0, 12)
   | move(0.07, -2.08, 0)
-  | mat("gift_champagne", color=(0.88, 0.76, 0.54), metallic=0.42, roughness=0.28)
+  | mat("gift_wrap_3", color=(0.82, 0.68, 0.56), metallic=0.14, roughness=0.58)
   | smooth(35)
   | pivot("base")
 
-# 4. `gift_4`: Wide Luxury Emerald Couture Apparel Box (mid-left in Three.js [-1.88, 0, +0.86])
-gift_4 = make_rect_gift(0.62, 0.44, 0.26, 0.08, 1.00, -1.88, -0.86, 32, "gift_emerald", (0.08, 0.36, 0.26))
+# Concentric curved satin ribbons hugging the cylindrical hatbox + fitted lid with 2mm clearance
+_hat_rib_outer_r = 0.294 + _g_gap + _g_rib_t
+_hat_rib_h = 0.382 + _g_gap + _g_rib_t
+_hat_rib_raw = (
+  box(2 * _hat_rib_outer_r + 0.02, _g_rib_w, _hat_rib_h, z0=0.002)
+  | add(box(_g_rib_w, 2 * _hat_rib_outer_r + 0.02, _hat_rib_h, z0=0.002))
+) | intersect(cyl(_hat_rib_outer_r, _hat_rib_h + 0.02, segs=48, z0=0.002))
 
-# 5. `gift_5`: Medium Amethyst Velvet Jewel Coffret Box (back-right in Three.js [+1.12, 0, -1.60])
-gift_5 = make_rect_gift(0.42, 0.38, 0.38, 0.09, 0.92, 1.12, 1.60, -34, "gift_amethyst", (0.40, 0.14, 0.52))
+_hat_cut = (
+  cyl(0.275 + _g_gap, 0.305, segs=40, z0=-0.02)
+  | add(cyl(0.294 + _g_gap, 0.105 + _g_gap, segs=40, z0=0.285 - _g_gap))
+)
+
+gift_3_ribbon = _hat_rib_raw
+  | cut(_hat_cut)
+  | add(make_bow(0.382 + _g_gap + _g_rib_t - 0.004, 1.00))
+  | rot(0, 0, 12)
+  | move(0.07, -2.08, 0)
+  | mat("gift_ribbon_gold", color=(0.95, 0.82, 0.46), metallic=0.92, roughness=0.18)
+  | smooth(35)
+  | pivot("base")
+
+group("gift_3", ["gift_3_box", "gift_3_ribbon"], pivot="base")
+
+# 4. `gift_4`: Wide Luxury Emerald Couture Apparel Box (Three.js [-1.88, 0, 0.86], rotY=+32 deg)
+gift_4_box    = make_rect_box(0.62, 0.44, 0.26, 0.08, -1.88, -0.86, 32, "gift_wrap_4", (0.08, 0.36, 0.26))
+gift_4_ribbon = make_rect_ribbon(0.62, 0.44, 0.26, 0.08, 1.00, -1.88, -0.86, 32)
+group("gift_4", ["gift_4_box", "gift_4_ribbon"], pivot="base")
+
+# 5. `gift_5`: Medium Amethyst Velvet Jewel Coffret Box (Three.js [1.12, 0, -1.60], rotY=-34 deg)
+gift_5_box    = make_rect_box(0.42, 0.38, 0.38, 0.09, 1.12, 1.60, -34, "gift_wrap_5", (0.40, 0.14, 0.52))
+gift_5_ribbon = make_rect_ribbon(0.42, 0.38, 0.38, 0.09, 0.92, 1.12, 1.60, -34)
+group("gift_5", ["gift_5_box", "gift_5_ribbon"], pivot="base")
